@@ -1,0 +1,1193 @@
+{
+ "ai": {
+  "mode": "shadow",
+  "providers": {
+   "cloudflare": {
+    "listed": [],
+    "model": "@cf/qwen/qwen3-30b-a3b-fp8",
+    "probe": "http_429"
+   },
+   "deepseek": {
+    "listed": [],
+    "model": "deepseek-chat",
+    "probe": "http_429"
+   },
+   "gemini": {
+    "daily_limit": 4500,
+    "model": "gemini-3.5-flash-lite",
+    "probe": "ok"
+   },
+   "groq": {
+    "daily_limit": 1600,
+    "model": "openai/gpt-oss-120b",
+    "probe": "ok"
+   },
+   "nvidia_google_gemma_3_12b_it": {
+    "listed": [],
+    "model": "google/gemma-3-12b-it",
+    "probe": "http_404"
+   },
+   "nvidia_google_gemma_3_4b_it": {
+    "listed": [],
+    "model": "google/gemma-3-4b-it",
+    "probe": "http_404"
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash": {
+    "listed": [],
+    "model": "minimaxai/minimax-m3.1-flash",
+    "probe": "http_0"
+   },
+   "nvidia_moonshotai_kimi_k3_1_pro": {
+    "listed": [],
+    "model": "moonshotai/kimi-k3.1-pro",
+    "probe": "http_0"
+   },
+   "nvidia_nvidia_nemotron_3_5_bolt_e4b": {
+    "listed": [],
+    "model": "nvidia/nemotron-3.5-bolt-e4b",
+    "probe": "http_0"
+   },
+   "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "daily_limit": 50000,
+    "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "probe": "ok"
+   },
+   "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "listed": [],
+    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "probe": "http_404"
+   },
+   "nvidia_qwen_qwen4_35b_a3b": {
+    "daily_limit": 50000,
+    "model": "qwen/qwen4-35b-a3b",
+    "probe": "ok"
+   },
+   "nvidia_stepfun_ai_step_5_preview": {
+    "listed": [],
+    "model": "stepfun-ai/step-5-preview",
+    "probe": "http_0"
+   },
+   "nvidia_thinkingmachines_inkling_2_mini": {
+    "daily_limit": 50000,
+    "model": "thinkingmachines/inkling-2-mini",
+    "probe": "ok"
+   }
+  },
+  "strategy": "vote"
+ },
+ "ai_stats": {
+  "gemini_analyst_ok": 200,
+  "gemini_error": 49,
+  "gemini_gate_ok": 4,
+  "gemini_ok": 1,
+  "groq_analyst_ok": 25,
+  "groq_error": 23,
+  "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b_error": 389,
+  "nvidia_qwen_qwen4_35b_a3b_analyst_ok": 9,
+  "nvidia_qwen_qwen4_35b_a3b_error": 53,
+  "nvidia_qwen_qwen4_35b_a3b_gate_ok": 1,
+  "nvidia_thinkingmachines_inkling_2_mini_analyst_ok": 23,
+  "nvidia_thinkingmachines_inkling_2_mini_error": 363,
+  "nvidia_thinkingmachines_inkling_2_mini_gate_ok": 1,
+  "nvidia_thinkingmachines_inkling_2_mini_ok": 1
+ },
+ "bale_diag": {
+  "getChat": "ok",
+  "getMe": "ok"
+ },
+ "bale_outage": null,
+ "brain": {
+  "dropped_bad": 0,
+  "dropped_overflow": 0,
+  "enabled": true,
+  "errors": 27,
+  "last_error": "http_401",
+  "last_ok_utc": null,
+  "matches": 0,
+  "mode": "on",
+  "queued": 404,
+  "rows_sent": 0,
+  "skipped_dims": 0,
+  "skipped_paused": 211,
+  "warm": false
+ },
+ "buttons": {
+  "answer_errors": 0,
+  "by_topic": true,
+  "edit_errors": 0,
+  "edits": 0,
+  "flag_alerts": 0,
+  "flags": 0,
+  "ignored": 0,
+  "links": true,
+  "pending": 0,
+  "react": true,
+  "save_errors": 0,
+  "save_prompts": 0,
+  "saves": 0,
+  "stats_views": 0,
+  "tools": [
+   "stats",
+   "save",
+   "flag"
+  ],
+  "tracked_posts": 24,
+  "votes": 0
+ },
+ "compare": {
+  "agreement": {
+   "cloudflare|gemini": {
+    "agree": 2066,
+    "of": 2396,
+    "rate": 0.86
+   },
+   "cloudflare|groq": {
+    "agree": 879,
+    "of": 1008,
+    "rate": 0.87
+   },
+   "cloudflare|nvidia_minimaxai_minimax_m3_1_flash": {
+    "agree": 39,
+    "of": 53,
+    "rate": 0.74
+   },
+   "cloudflare|nvidia_mistralai_mistral_large_4_1t_a52b": {
+    "agree": 6,
+    "of": 6,
+    "rate": 1.0
+   },
+   "cloudflare|nvidia_nvidia_ising_calibration_1_5_31b": {
+    "agree": 0,
+    "of": 1,
+    "rate": 0.0
+   },
+   "cloudflare|nvidia_nvidia_nemotron_3_5_bolt_e4b": {
+    "agree": 135,
+    "of": 141,
+    "rate": 0.96
+   },
+   "cloudflare|nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "agree": 29,
+    "of": 29,
+    "rate": 1.0
+   },
+   "cloudflare|nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "agree": 124,
+    "of": 130,
+    "rate": 0.95
+   },
+   "cloudflare|nvidia_qwen_qwen4_35b_a3b": {
+    "agree": 346,
+    "of": 388,
+    "rate": 0.89
+   },
+   "cloudflare|nvidia_stepfun_ai_step_5_preview": {
+    "agree": 6,
+    "of": 6,
+    "rate": 1.0
+   },
+   "cloudflare|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 102,
+    "of": 103,
+    "rate": 0.99
+   },
+   "gemini|groq": {
+    "agree": 815,
+    "of": 906,
+    "rate": 0.9
+   },
+   "gemini|nvidia_minimaxai_minimax_m3_1_flash": {
+    "agree": 85,
+    "of": 114,
+    "rate": 0.75
+   },
+   "gemini|nvidia_mistralai_mistral_large_4_1t_a52b": {
+    "agree": 6,
+    "of": 6,
+    "rate": 1.0
+   },
+   "gemini|nvidia_nvidia_ising_calibration_1_5_31b": {
+    "agree": 1,
+    "of": 2,
+    "rate": 0.5
+   },
+   "gemini|nvidia_nvidia_nemotron_3_5_bolt_e4b": {
+    "agree": 211,
+    "of": 233,
+    "rate": 0.91
+   },
+   "gemini|nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "agree": 83,
+    "of": 83,
+    "rate": 1.0
+   },
+   "gemini|nvidia_nvidia_nemotron_3_nano_omni_30b_a3b_reasoning": {
+    "agree": 1,
+    "of": 1,
+    "rate": 1.0
+   },
+   "gemini|nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "agree": 315,
+    "of": 327,
+    "rate": 0.96
+   },
+   "gemini|nvidia_qwen_qwen4_35b_a3b": {
+    "agree": 785,
+    "of": 846,
+    "rate": 0.93
+   },
+   "gemini|nvidia_stepfun_ai_step_5_preview": {
+    "agree": 9,
+    "of": 9,
+    "rate": 1.0
+   },
+   "gemini|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 309,
+    "of": 314,
+    "rate": 0.98
+   },
+   "groq|nvidia_minimaxai_minimax_m3_1_flash": {
+    "agree": 23,
+    "of": 35,
+    "rate": 0.66
+   },
+   "groq|nvidia_mistralai_mistral_large_4_1t_a52b": {
+    "agree": 3,
+    "of": 3,
+    "rate": 1.0
+   },
+   "groq|nvidia_nvidia_ising_calibration_1_5_31b": {
+    "agree": 4,
+    "of": 6,
+    "rate": 0.67
+   },
+   "groq|nvidia_nvidia_nemotron_3_5_bolt_e4b": {
+    "agree": 83,
+    "of": 86,
+    "rate": 0.97
+   },
+   "groq|nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "agree": 23,
+    "of": 23,
+    "rate": 1.0
+   },
+   "groq|nvidia_nvidia_nemotron_3_nano_omni_30b_a3b_reasoning": {
+    "agree": 2,
+    "of": 2,
+    "rate": 1.0
+   },
+   "groq|nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "agree": 95,
+    "of": 102,
+    "rate": 0.93
+   },
+   "groq|nvidia_qwen_qwen4_35b_a3b": {
+    "agree": 211,
+    "of": 239,
+    "rate": 0.88
+   },
+   "groq|nvidia_stepfun_ai_step_5_preview": {
+    "agree": 3,
+    "of": 3,
+    "rate": 1.0
+   },
+   "groq|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 80,
+    "of": 82,
+    "rate": 0.98
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_mistralai_mistral_large_4_1t_a52b": {
+    "agree": 3,
+    "of": 3,
+    "rate": 1.0
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_nvidia_ising_calibration_1_5_31b": {
+    "agree": 1,
+    "of": 6,
+    "rate": 0.17
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_nvidia_nemotron_3_5_bolt_e4b": {
+    "agree": 33,
+    "of": 47,
+    "rate": 0.7
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "agree": 7,
+    "of": 7,
+    "rate": 1.0
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_nvidia_nemotron_3_nano_omni_30b_a3b_reasoning": {
+    "agree": 2,
+    "of": 2,
+    "rate": 1.0
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "agree": 67,
+    "of": 80,
+    "rate": 0.84
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_qwen_qwen4_35b_a3b": {
+    "agree": 77,
+    "of": 90,
+    "rate": 0.86
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_stepfun_ai_step_5_preview": {
+    "agree": 6,
+    "of": 6,
+    "rate": 1.0
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 36,
+    "of": 37,
+    "rate": 0.97
+   },
+   "nvidia_mistralai_mistral_large_4_1t_a52b|nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "agree": 3,
+    "of": 3,
+    "rate": 1.0
+   },
+   "nvidia_mistralai_mistral_large_4_1t_a52b|nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "agree": 6,
+    "of": 6,
+    "rate": 1.0
+   },
+   "nvidia_mistralai_mistral_large_4_1t_a52b|nvidia_qwen_qwen4_35b_a3b": {
+    "agree": 3,
+    "of": 3,
+    "rate": 1.0
+   },
+   "nvidia_mistralai_mistral_large_4_1t_a52b|nvidia_stepfun_ai_step_5_preview": {
+    "agree": 4,
+    "of": 4,
+    "rate": 1.0
+   },
+   "nvidia_mistralai_mistral_large_4_1t_a52b|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 6,
+    "of": 6,
+    "rate": 1.0
+   },
+   "nvidia_nvidia_ising_calibration_1_5_31b|nvidia_nvidia_nemotron_3_nano_omni_30b_a3b_reasoning": {
+    "agree": 1,
+    "of": 2,
+    "rate": 0.5
+   },
+   "nvidia_nvidia_nemotron_3_5_bolt_e4b|nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "agree": 23,
+    "of": 23,
+    "rate": 1.0
+   },
+   "nvidia_nvidia_nemotron_3_5_bolt_e4b|nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "agree": 158,
+    "of": 168,
+    "rate": 0.94
+   },
+   "nvidia_nvidia_nemotron_3_5_bolt_e4b|nvidia_qwen_qwen4_35b_a3b": {
+    "agree": 352,
+    "of": 409,
+    "rate": 0.86
+   },
+   "nvidia_nvidia_nemotron_3_5_bolt_e4b|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 94,
+    "of": 106,
+    "rate": 0.89
+   },
+   "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b|nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "agree": 57,
+    "of": 57,
+    "rate": 1.0
+   },
+   "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b|nvidia_qwen_qwen4_35b_a3b": {
+    "agree": 76,
+    "of": 76,
+    "rate": 1.0
+   },
+   "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b|nvidia_stepfun_ai_step_5_preview": {
+    "agree": 3,
+    "of": 3,
+    "rate": 1.0
+   },
+   "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 76,
+    "of": 76,
+    "rate": 1.0
+   },
+   "nvidia_nvidia_nemotron_3_ultra_550b_a55b|nvidia_qwen_qwen4_35b_a3b": {
+    "agree": 325,
+    "of": 330,
+    "rate": 0.98
+   },
+   "nvidia_nvidia_nemotron_3_ultra_550b_a55b|nvidia_stepfun_ai_step_5_preview": {
+    "agree": 7,
+    "of": 7,
+    "rate": 1.0
+   },
+   "nvidia_nvidia_nemotron_3_ultra_550b_a55b|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 173,
+    "of": 173,
+    "rate": 1.0
+   },
+   "nvidia_qwen_qwen4_35b_a3b|nvidia_stepfun_ai_step_5_preview": {
+    "agree": 4,
+    "of": 4,
+    "rate": 1.0
+   },
+   "nvidia_qwen_qwen4_35b_a3b|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 328,
+    "of": 328,
+    "rate": 1.0
+   },
+   "nvidia_stepfun_ai_step_5_preview|nvidia_thinkingmachines_inkling_2_mini": {
+    "agree": 8,
+    "of": 8,
+    "rate": 1.0
+   }
+  },
+  "github_e2e_sec": {
+   "n": 327,
+   "p50": 55.1,
+   "p95": 1994.5
+  },
+  "providers": {
+   "cloudflare": {
+    "avg_tokens_per_call": null,
+    "calls": 13422,
+    "err": 847,
+    "err_rate": 0.063,
+    "ok": 12575,
+    "p50_ms": 2783,
+    "p95_ms": 5321,
+    "provider_ratelimit": null,
+    "rpm_60s": 0,
+    "tokens_seen": 0
+   },
+   "deepseek": {
+    "avg_tokens_per_call": null,
+    "calls": 0,
+    "err": 0,
+    "err_rate": null,
+    "ok": 0,
+    "p50_ms": null,
+    "p95_ms": null,
+    "provider_ratelimit": null,
+    "rpm_60s": 0,
+    "tokens_seen": 0
+   },
+   "gemini": {
+    "avg_tokens_per_call": 1536,
+    "calls": 7871,
+    "err": 1457,
+    "err_rate": 0.185,
+    "ok": 6414,
+    "p50_ms": 798,
+    "p95_ms": 2847,
+    "provider_ratelimit": null,
+    "rpm_60s": 0,
+    "tokens_seen": 416193
+   },
+   "groq": {
+    "avg_tokens_per_call": 1660,
+    "calls": 2368,
+    "err": 827,
+    "err_rate": 0.349,
+    "ok": 1541,
+    "p50_ms": 583,
+    "p95_ms": 912,
+    "provider_ratelimit": {
+     "retry-after": "864",
+     "x-ratelimit-limit-requests": "100",
+     "x-ratelimit-remaining-requests": "0",
+     "x-ratelimit-reset-requests": "24h0m0s"
+    },
+    "rpm_60s": 0,
+    "tokens_seen": 53110
+   },
+   "nvidia_google_gemma_3_12b_it": {
+    "avg_tokens_per_call": null,
+    "calls": 0,
+    "err": 0,
+    "err_rate": null,
+    "ok": 0,
+    "p50_ms": null,
+    "p95_ms": null,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 0
+   },
+   "nvidia_google_gemma_3_4b_it": {
+    "avg_tokens_per_call": null,
+    "calls": 0,
+    "err": 0,
+    "err_rate": null,
+    "ok": 0,
+    "p50_ms": null,
+    "p95_ms": null,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 0
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash": {
+    "avg_tokens_per_call": null,
+    "calls": 923,
+    "err": 230,
+    "err_rate": 0.249,
+    "ok": 693,
+    "p50_ms": 3598,
+    "p95_ms": 17292,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 0
+   },
+   "nvidia_moonshotai_kimi_k3_1_pro": {
+    "avg_tokens_per_call": null,
+    "calls": 14,
+    "err": 14,
+    "err_rate": 1.0,
+    "ok": 0,
+    "p50_ms": null,
+    "p95_ms": null,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 0
+   },
+   "nvidia_nvidia_nemotron_3_5_bolt_e4b": {
+    "avg_tokens_per_call": null,
+    "calls": 1491,
+    "err": 96,
+    "err_rate": 0.064,
+    "ok": 1395,
+    "p50_ms": 1546,
+    "p95_ms": 2768,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 0
+   },
+   "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "avg_tokens_per_call": 1883,
+    "calls": 11023,
+    "err": 10903,
+    "err_rate": 0.989,
+    "ok": 120,
+    "p50_ms": 16200,
+    "p95_ms": 27971,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 781429
+   },
+   "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "avg_tokens_per_call": null,
+    "calls": 5702,
+    "err": 4059,
+    "err_rate": 0.712,
+    "ok": 1643,
+    "p50_ms": 19813,
+    "p95_ms": 26942,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 0
+   },
+   "nvidia_qwen_qwen4_35b_a3b": {
+    "avg_tokens_per_call": 1593,
+    "calls": 7208,
+    "err": 2676,
+    "err_rate": 0.371,
+    "ok": 4532,
+    "p50_ms": 15707,
+    "p95_ms": 29731,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 47781
+   },
+   "nvidia_stepfun_ai_step_5_preview": {
+    "avg_tokens_per_call": null,
+    "calls": 1310,
+    "err": 1280,
+    "err_rate": 0.977,
+    "ok": 30,
+    "p50_ms": 21898,
+    "p95_ms": 31566,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 0
+   },
+   "nvidia_thinkingmachines_inkling_2_mini": {
+    "avg_tokens_per_call": 1962,
+    "calls": 8815,
+    "err": 7721,
+    "err_rate": 0.876,
+    "ok": 1094,
+    "p50_ms": 14496,
+    "p95_ms": 27272,
+    "provider_ratelimit": null,
+    "rpm_60s": 2,
+    "tokens_seen": 771153
+   }
+  },
+  "vs_rules": {
+   "cloudflare": {
+    "err": 123,
+    "false_alarm": 0.18,
+    "fn": 1251,
+    "fp": 247,
+    "recall": 0.49,
+    "tn": 1132,
+    "tp": 1214
+   },
+   "gemini": {
+    "err": 454,
+    "false_alarm": 0.04,
+    "fn": 1656,
+    "fp": 57,
+    "recall": 0.5,
+    "tn": 1232,
+    "tp": 1664
+   },
+   "groq": {
+    "err": 536,
+    "false_alarm": 0.02,
+    "fn": 939,
+    "fp": 3,
+    "recall": 0.4,
+    "tn": 193,
+    "tp": 629
+   },
+   "nvidia_minimaxai_minimax_m3_1_flash": {
+    "err": 34,
+    "false_alarm": 0.43,
+    "fn": 45,
+    "fp": 26,
+    "recall": 0.65,
+    "tn": 34,
+    "tp": 82
+   },
+   "nvidia_mistralai_mistral_large_4_1t_a52b": {
+    "err": 183,
+    "false_alarm": null,
+    "fn": 0,
+    "fp": 0,
+    "recall": 1.0,
+    "tn": 0,
+    "tp": 6
+   },
+   "nvidia_moonshotai_kimi_k3_1_pro": {
+    "err": 5,
+    "false_alarm": null,
+    "fn": 0,
+    "fp": 0,
+    "recall": null,
+    "tn": 0,
+    "tp": 0
+   },
+   "nvidia_nvidia_ising_calibration_1_5_31b": {
+    "err": 0,
+    "false_alarm": 0.0,
+    "fn": 4,
+    "fp": 0,
+    "recall": 0.0,
+    "tn": 2,
+    "tp": 0
+   },
+   "nvidia_nvidia_nemotron_3_5_bolt_e4b": {
+    "err": 21,
+    "false_alarm": 0.02,
+    "fn": 182,
+    "fp": 2,
+    "recall": 0.45,
+    "tn": 107,
+    "tp": 148
+   },
+   "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+    "err": 1866,
+    "false_alarm": null,
+    "fn": 1,
+    "fp": 0,
+    "recall": 0.99,
+    "tn": 0,
+    "tp": 107
+   },
+   "nvidia_nvidia_nemotron_3_nano_omni_30b_a3b_reasoning": {
+    "err": 4,
+    "false_alarm": null,
+    "fn": 1,
+    "fp": 0,
+    "recall": 0.5,
+    "tn": 0,
+    "tp": 1
+   },
+   "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+    "err": 623,
+    "false_alarm": 0.04,
+    "fn": 127,
+    "fp": 4,
+    "recall": 0.72,
+    "tn": 94,
+    "tp": 325
+   },
+   "nvidia_qwen_qwen4_35b_a3b": {
+    "err": 257,
+    "false_alarm": 0.04,
+    "fn": 331,
+    "fp": 11,
+    "recall": 0.66,
+    "tn": 256,
+    "tp": 643
+   },
+   "nvidia_stepfun_ai_step_5_preview": {
+    "err": 245,
+    "false_alarm": null,
+    "fn": 1,
+    "fp": 0,
+    "recall": 0.92,
+    "tn": 0,
+    "tp": 11
+   },
+   "nvidia_thinkingmachines_inkling_2_mini": {
+    "err": 1332,
+    "false_alarm": 0.18,
+    "fn": 11,
+    "fp": 2,
+    "recall": 0.97,
+    "tn": 9,
+    "tp": 414
+   }
+  }
+ },
+ "count": 24,
+ "dialogs": "ok",
+ "dupmgr": {
+  "counts": {
+   "DUPLICATE": 18,
+   "NEW": 64,
+   "REVIEW": 4,
+   "UPDATE": 18,
+   "rescued": 12
+  },
+  "enabled": true,
+  "last_error": null,
+  "mode": "on",
+  "policy": "conservative",
+  "stages": {
+   "ai.PASS": 1,
+   "ai.SKIPPED": 456,
+   "analyst.ERROR": 9,
+   "analyst.PASS": 66,
+   "analyst.REJECT": 126,
+   "analyst.SKIPPED": 256,
+   "classify.PASS": 203,
+   "classify.REJECT": 254,
+   "deliver.PASS": 27,
+   "deliver.SKIPPED": 430,
+   "dupmgr.PASS": 86,
+   "dupmgr.REJECT": 18,
+   "dupmgr.SKIPPED": 353,
+   "gate.ERROR": 1,
+   "gate.PASS": 5,
+   "gate.SKIPPED": 451,
+   "ratecap.PASS": 27,
+   "ratecap.REJECT": 55,
+   "ratecap.SKIPPED": 375,
+   "semantic.PASS": 210,
+   "semantic.REJECT": 3,
+   "semantic.SKIPPED": 244
+  }
+ },
+ "ledger": {
+  "claimed": 27,
+  "done": 27,
+  "durable": false,
+  "enabled": true,
+  "flush_fail": 0,
+  "flush_ok": 0,
+  "hit": 0,
+  "policy": "skip",
+  "released": 0,
+  "size": 114,
+  "unconfirmed": 0
+ },
+ "memory": {
+  "bad": 0,
+  "facts": 91,
+  "mode": "on",
+  "stories": 120,
+  "text": true
+ },
+ "panel": {
+  "admin_stats": true,
+  "admin_summary": {
+   "dc": 4,
+   "derived_keys": [
+    "growth",
+    "joined_left",
+    "languages",
+    "new_followers_by_source",
+    "views_by_source"
+   ],
+   "followers": 363.0,
+   "graphs_err": [],
+   "graphs_ok": [
+    "growth_graph",
+    "followers_graph",
+    "views_by_source_graph",
+    "new_followers_by_source_graph",
+    "languages_graph"
+   ]
+  },
+  "admins": 1,
+  "channel_check": {
+   "fetched_utc": "2026-12-26 23:24",
+   "full_error": null,
+   "posts": 500,
+   "subs": 362
+  },
+  "enabled": true,
+  "errors": 0,
+  "last_error": null,
+  "polls": 717,
+  "unauthorized": 0,
+  "updates": 188
+ },
+ "pulse": {
+  "created": 0,
+  "edits": 9,
+  "enabled": true,
+  "errors": 0,
+  "last_error": null,
+  "pinned": 0
+ },
+ "removed_by_rule": 1,
+ "sem": {
+  "calibration": {
+   "0.80": [
+    0,
+    5
+   ],
+   "0.82": [
+    0,
+    3
+   ],
+   "0.84": [
+    0,
+    2
+   ],
+   "0.86": [
+    121,
+    389
+   ],
+   "0.88": [
+    146,
+    252
+   ],
+   "0.90": [
+    170,
+    172
+   ],
+   "0.92": [
+    195,
+    86
+   ],
+   "0.94": [
+    11,
+    0
+   ],
+   "0.96": [
+    33,
+    0
+   ]
+  },
+  "calibration_pairs": 1585,
+  "dims": 1024,
+  "memory": 27,
+  "mode": "on",
+  "model": "gemini-embedding-2-preview",
+  "probe": "ok",
+  "provider": "gemini",
+  "t_high": 0.94,
+  "t_low": 0.86
+ },
+ "since_utc": "2026-11-09 03:31",
+ "sources": {
+  "1": "ok",
+  "10": "ok",
+  "11": "ok",
+  "12": "ok",
+  "13": "ok",
+  "14": "ok",
+  "15": "ok",
+  "16": "ok",
+  "17": "ok",
+  "18": "ok",
+  "19": "ok",
+  "2": "ok",
+  "20": "ok",
+  "21": "ok",
+  "22": "ok",
+  "23": "ok",
+  "24": "ok",
+  "3": "ok",
+  "4": "ok",
+  "5": "ok",
+  "6": "ok",
+  "7": "ok",
+  "8": "ok",
+  "9": "ok"
+ },
+ "stats": {
+  "ad": 71,
+  "ai_ad": 2,
+  "ai_banned": 3,
+  "ai_calls": 1,
+  "ai_caught": 0,
+  "ai_errors": 0,
+  "ai_rescued": 0,
+  "ai_skipped": 0,
+  "analyst_calls": 192,
+  "analyst_errors": 9,
+  "analyst_rescued": 1,
+  "analyst_veto_confirmed": 126,
+  "analyst_veto_overruled": 8,
+  "audit_ad_good": 1,
+  "audit_ad_n": 8,
+  "audit_contest_n": 2,
+  "audit_dropword_n": 3,
+  "audit_not_news_good": 1,
+  "audit_not_news_n": 6,
+  "bale_outage": 0,
+  "brain_errors": 213,
+  "brain_shadow_would_dup": 0,
+  "contest": 14,
+  "council_hints": 192,
+  "council_solo_confirm": 10,
+  "defer_dropped": 0,
+  "defer_dup": 0,
+  "defer_expired": 0,
+  "defer_failed": 0,
+  "defer_sent": 0,
+  "deferred": 0,
+  "delivery_unknown": 0,
+  "dm_duplicate": 18,
+  "dm_new": 64,
+  "dm_rescued": 12,
+  "dm_review": 4,
+  "dm_update": 18,
+  "dropword": 45,
+  "dup_v1_only": 8,
+  "dup_v2_only": 0,
+  "duplicate": 18,
+  "emptied_by_cleaner": 6,
+  "failed": 0,
+  "gate_calls": 10,
+  "gate_errors": 4,
+  "imp_1": 16,
+  "imp_2": 17,
+  "imp_3": 94,
+  "imp_4": 71,
+  "imp_5": 0,
+  "ledger_dup": 2,
+  "low_importance": 93,
+  "mem_assessed": 213,
+  "mem_errors": 0,
+  "mem_k_confirmation": 6,
+  "mem_k_context": 24,
+  "mem_k_correction": 0,
+  "mem_k_development": 76,
+  "mem_k_repeat": 15,
+  "mem_new": 31,
+  "mem_note_rejected": 14,
+  "mem_notes": 21,
+  "mem_olds_fallback": 70,
+  "mem_recorded": 27,
+  "mem_related": 61,
+  "mem_rescued": 0,
+  "mem_same": 121,
+  "mem_shadow_droppable": 0,
+  "mem_support": 10,
+  "no_text": 47,
+  "norm_burst": 10,
+  "norm_held": 55,
+  "norm_held_sent": 1,
+  "norm_rate": 45,
+  "norm_shadow_burst": 0,
+  "norm_shadow_rate": 0,
+  "not_news": 54,
+  "not_newsworthy": 11,
+  "profanity": 5,
+  "rate_cap": 0,
+  "seen": 457,
+  "sem_calls": 213,
+  "sem_caught": 3,
+  "sem_dup": 12,
+  "sem_errors": 1,
+  "sem_llm": 0,
+  "sem_new": 0,
+  "sem_rescued": 0,
+  "sem_vetoed": 0,
+  "sent": 27,
+  "sh_dup_ai_dup": 0,
+  "sh_dup_ai_new": 1,
+  "sh_gate_ad": 0,
+  "sh_gate_banned": 0,
+  "sh_gate_low": 1,
+  "sh_new_ai_dup": 0,
+  "sh_new_ai_new": 0,
+  "story_followup": 0,
+  "story_followup_shadow": 0,
+  "story_unchecked": 4,
+  "story_unchecked_shadow": 0,
+  "table_fallback": 190,
+  "table_members": 24,
+  "table_runs": 11,
+  "table_split": 4,
+  "tail_learned_strip": 45,
+  "too_old": 0
+ },
+ "stats_total": {
+  "ad": 11819,
+  "ai_ad": 829,
+  "ai_banned": 634,
+  "ai_calls": 853,
+  "ai_caught": 229,
+  "ai_errors": 95,
+  "ai_rescued": 92,
+  "ai_skipped": 2940,
+  "analyst_calls": 17174,
+  "analyst_errors": 2915,
+  "analyst_rescued": 36,
+  "analyst_veto_confirmed": 10933,
+  "analyst_veto_overruled": 1982,
+  "audit_ad_good": 132,
+  "audit_ad_n": 792,
+  "audit_contest_n": 65,
+  "audit_dropword_good": 81,
+  "audit_dropword_n": 781,
+  "audit_not_news_good": 39,
+  "audit_not_news_n": 1501,
+  "audit_profanity_good": 1,
+  "audit_profanity_n": 56,
+  "bale_outage": 2235,
+  "brain_errors": 7927,
+  "brain_shadow_would_dup": 64,
+  "contest": 705,
+  "council_hints": 4182,
+  "council_solo_confirm": 131,
+  "defer_dropped": 0,
+  "defer_dup": 0,
+  "defer_expired": 0,
+  "defer_failed": 0,
+  "defer_sent": 0,
+  "deferred": 0,
+  "delivery_unknown": 5,
+  "digest_sent": 26,
+  "dm_duplicate": 1308,
+  "dm_new": 6163,
+  "dm_rescued": 134,
+  "dm_review": 185,
+  "dm_update": 1112,
+  "dm_would_rescue": 244,
+  "dropword": 12396,
+  "dup_v1_only": 1040,
+  "dup_v2_only": 0,
+  "duplicate": 3687,
+  "emptied_by_cleaner": 588,
+  "failed": 4767,
+  "gate_calls": 13698,
+  "gate_errors": 3180,
+  "imp_1": 2678,
+  "imp_2": 3346,
+  "imp_3": 9028,
+  "imp_4": 6738,
+  "imp_5": 810,
+  "ledger_dup": 192,
+  "low_importance": 9408,
+  "mem_assessed": 3980,
+  "mem_errors": 0,
+  "mem_k_confirmation": 18,
+  "mem_k_context": 246,
+  "mem_k_correction": 20,
+  "mem_k_development": 972,
+  "mem_k_repeat": 166,
+  "mem_new": 991,
+  "mem_note_rejected": 92,
+  "mem_notes": 244,
+  "mem_olds_fallback": 925,
+  "mem_recorded": 677,
+  "mem_related": 1567,
+  "mem_rescued": 1,
+  "mem_same": 1422,
+  "mem_shadow_droppable": 0,
+  "mem_support": 118,
+  "news_gate_to_ai": 659,
+  "no_text": 6813,
+  "norm_burst": 250,
+  "norm_held": 887,
+  "norm_held_sent": 41,
+  "norm_rate": 637,
+  "norm_shadow_burst": 0,
+  "norm_shadow_rate": 0,
+  "not_news": 20732,
+  "not_newsworthy": 1066,
+  "profanity": 1007,
+  "rate_cap": 2081,
+  "seen": 98035,
+  "sem_calls": 23432,
+  "sem_caught": 755,
+  "sem_dup": 2068,
+  "sem_errors": 2082,
+  "sem_llm": 77,
+  "sem_new": 599,
+  "sem_rescued": 71,
+  "sem_vetoed": 0,
+  "sent": 10098,
+  "sh_dup_ai_dup": 140,
+  "sh_dup_ai_new": 93,
+  "sh_gate_ad": 467,
+  "sh_gate_banned": 337,
+  "sh_gate_low": 1935,
+  "sh_new_ai_dup": 230,
+  "sh_new_ai_new": 295,
+  "story_followup": 9,
+  "story_followup_shadow": 21,
+  "story_unchecked": 60,
+  "story_unchecked_shadow": 455,
+  "table_fallback": 4397,
+  "table_members": 9033,
+  "table_runs": 3634,
+  "table_split": 935,
+  "tail_learned_strip": 3282,
+  "too_old": 10252
+ },
+ "supabase": {
+  "dropped_bad": 0,
+  "dropped_overflow": 0,
+  "enabled": true,
+  "failed_posts": 26,
+  "last_error": "http_401",
+  "last_ok_utc": null,
+  "queued": {
+   "channel": 5,
+   "events": 457,
+   "posts": 500,
+   "status": 13
+  },
+  "rows_sent": 0
+ },
+ "tail_learn": {
+  "learned": 64,
+  "sources": 23
+ },
+ "tg": {
+  "dropped_age": 0,
+  "dropped_overflow": 0,
+  "dropped_permanent": 0,
+  "enabled": true,
+  "errors": {},
+  "failed_attempts": 0,
+  "last_error": null,
+  "last_failure": null,
+  "last_ok_utc": "2026-12-26 23:32",
+  "markup_rejected": 0,
+  "media_to_text": 0,
+  "queued": 0,
+  "sent": 28,
+  "skipped_duplicate": 5
+ },
+ "uptime_min": 258
+}
