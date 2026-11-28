@@ -98,6 +98,11 @@ assert "vec" not in sent[1][0]
 s = Sess(R(500, {"ok": False})); b, clk = mk(s)
 b.remember("s", 1, "الف", {}, None, None, "sent"); assert b.flush_sync() is False and len(b.q) == 1
 clk.t += 60; s.rs = [R(400, {"ok": False})]; assert b.flush_sync() is True and not b.q and b.c["dropped_bad"] == 1
+# لینک‌ها پیش از ذخیره حذف می‌شوند؛ پیامِ فقط-لینک ثبت نمی‌شود
+b, _ = mk()
+b.remember("s", 1, "خبر مهم https://example.org/incidents/abc ادامه t.me/chan_x پایان www.site.ir/x", {}, None, None, "sent")
+b.remember("s", 2, "https://example.org/only-a-link", {}, None, None, "sent")
+assert len(b.q) == 1 and b.q[0]["text"] == "خبر مهم ادامه پایان", b.q[0]["text"]
 # سرریز صف
 b, _ = mk(cap=3)
 for i in range(5): b.remember("s", i, f"t{i}", {}, None, None, "sent")

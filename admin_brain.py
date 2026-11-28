@@ -16,6 +16,7 @@ import asyncio
 import collections
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -24,6 +25,7 @@ import requests
 
 DIMS = 1024                     # BGE-M3؛ Gemini با outputDimensionality=1024 (semantic.py)
 MODES = ("off", "shadow", "on")
+_URL = re.compile(r"(?:https?://|www\.|t\.me/|telegram\.me/)\S+", re.I)   # لینک‌ها در حافظه ذخیره نمی‌شوند (ممکن است منبع را لو بدهند)
 EARLY_REASONS = frozenset({"no_text", "emptied_by_cleaner", "ad", "dropword", "profanity", "not_news", "too_old"})
 
 
@@ -175,7 +177,8 @@ class Brain:
     # ---- ذخیره
     def remember(self, src, msg_id, text, sig, vec, model, outcome, reason=None, dup_of=None, score=None, importance=None):
         try:
-            if not (text or "").strip() or outcome not in ("sent", "rejected", "failed"):
+            text = re.sub(r"[ \t]{2,}", " ", _URL.sub("", text or "")).strip()
+            if not text or outcome not in ("sent", "rejected", "failed"):
                 return
             row = {"src": str(src)[:32], "msg_id": int(msg_id), "text": text[:1500], "sig": sig, "outcome": outcome,
                    "reason": (str(reason)[:40] if reason else None), "dup_of": dup_of,
