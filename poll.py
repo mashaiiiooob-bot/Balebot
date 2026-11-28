@@ -277,13 +277,17 @@ async def apply_semantic(reason, sig, text, state):
 
 
 def brain_remember(key, msg, text, sig, outcome, reason):
-    """ثبت پیام (متن پاک‌شده + امضا + بردار + تصمیم) در حافظه‌ی چندروزه. هرگز خطا نمی‌دهد."""
+    """ثبت «همه‌ی» پیام‌های ورودی (متن پاک‌شده از نام/لینک منبع + امضا + تصمیم) برای بررسی. هرگز خطا نمی‌دهد.
+    ردهای زودهنگام (ad/dropword/...) مرحله‌ی معنایی را رد نکرده‌اند؛ بردار/امتیاز/اهمیتِ آن‌ها بازمانده‌ی پیام قبلی است و ثبت نمی‌شود."""
     try:
-        if not BRAIN.enabled or reason in admin_brain.EARLY_REASONS or not (text or "").strip():
+        if not BRAIN.enabled or not (text or "").strip():
             return
-        top = SEM["top"]
-        BRAIN.remember(key[:12], msg.id, text, sig or signature(text), SEM["vec"], getattr(SEM["emb"], "model", None), outcome, reason,
-                       dup_of=(top[1] if reason == "duplicate" and top else None), score=(top[0] if top else None), importance=GATE_IMP["v"])
+        early = reason in admin_brain.EARLY_REASONS
+        top = None if early else SEM["top"]
+        BRAIN.remember(key[:12], msg.id, text, sig or signature(text), None if early else SEM["vec"],
+                       None if early else getattr(SEM["emb"], "model", None), outcome, reason,
+                       dup_of=(top[1] if reason == "duplicate" and top else None), score=(top[0] if top else None),
+                       importance=(None if early else GATE_IMP["v"]))
     except Exception:                           # noqa: BLE001
         pass
 

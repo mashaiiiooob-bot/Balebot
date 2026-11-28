@@ -179,7 +179,10 @@ class Rec(AB.NullBrain):
     def remember(self, *a, **k): self.rows.append((a, k))
 class M: id = 5
 poll.BRAIN = rec = Rec(); poll.SEM.update({"vec": VEC, "top": (0.97, 99), "emb": FakeEmb()}); poll.GATE_IMP["v"] = 3
-poll.brain_remember("key" * 5, M(), "متن", SIG, "rejected", "ad"); assert not rec.rows
+# همه‌ی پیام‌ها ثبت می‌شوند؛ ولی ردِ زودهنگام بردار/امتیاز/اهمیتِ بازمانده‌ی پیام قبلی را نمی‌گیرد
+poll.brain_remember("key" * 5, M(), "متن", SIG, "rejected", "ad")
+a, k = rec.rows.pop(); assert a[6] == "rejected" and a[7] == "ad" and a[4] is None and a[5] is None and k["score"] is None and k["importance"] is None and k["dup_of"] is None
+poll.brain_remember("key" * 5, M(), "   ", SIG, "rejected", "no_text"); assert not rec.rows      # متن خالی ثبت نمی‌شود
 poll.brain_remember("key" * 5, M(), "متن", SIG, "rejected", "duplicate")
 a, k = rec.rows[0]; assert a[1] == 5 and a[6] == "rejected" and k["dup_of"] == 99 and k["score"] == 0.97 and k["importance"] == 3 and a[4] == VEC and a[5] == "m1"
 poll.brain_remember("key" * 5, M(), "متن", SIG, "sent", None); assert rec.rows[1][1]["dup_of"] is None
