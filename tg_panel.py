@@ -14,6 +14,7 @@ import time
 import requests
 
 import tg_stats
+import dup_panel # [dup_manager]
 from telegram_out import TgError
 
 COMMANDS = [("start", "منوی اصلی"), ("stats", "آمار کانال"), ("top", "پست‌های برتر"), ("project", "فعالیت پروژه"),
@@ -142,6 +143,7 @@ def render_main(data, s1, s7, growth, paused):
           [btn("🕒 بهترین زمان انتشار", "hr:30"), btn("📈 آمار پیشرفته", "adm")],
           [btn("🤖 فعالیت پروژه", "pj"), btn("🩺 سلامت", "hl")],
           [btn("⏯ کنترل ارسال", "ctl"), btn("🔄 به‌روزرسانی", "rf")]]
+    kb.insert(len(kb) - 1, [btn("🧾 مدیریت پیام‌ها", "dm")]) # [dup_manager]
     return text, kb
 
 
@@ -364,6 +366,8 @@ class Panel:
         """key مثل 'ch:7' → (text, keyboard)."""
         parts = key.split(":")
         kind = parts[0]
+        if kind in dup_panel.KINDS: # [dup_manager]
+            return dup_panel.page(self, parts) # [dup_manager]
         if kind in ("pj", "hl", "ctl", "pause", "pause_y", "resume"):
             if kind == "pause":
                 return render_confirm_pause()

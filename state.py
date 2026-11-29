@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import dup_manager # [dup_manager]
 
 STATE_VERSION = 2  # نسخه‌ی ۲: کلیدها HMAC هستند و peers (شناسه/هش کانال) ذخیره نمی‌شود
 
@@ -11,6 +12,7 @@ class State:
     def __init__(self, path):
         self.path = Path(path)
         self.data = {"version": STATE_VERSION, "checkpoints": {}, "fails": {}, "alerts": {}, "seen": [], "metrics": {}, "reset_token": "", "tg_seen": {},
+                     "dm_log": [], "dm_restore": [], # [dup_manager]
                      "paused": False, "tgstats": [], "panel_offset": 0, "panel_last": {}}
         self.dirty = False
         if self.path.exists():
@@ -27,6 +29,7 @@ class State:
                     self.data["tgstats"] = list(loaded.get("tgstats", []))           # نمونه‌های ساعتی مشترکین (فقط عدد)
                     self.data["panel_offset"] = int(loaded.get("panel_offset", 0) or 0)
                     self.data["panel_last"] = dict(loaded.get("panel_last", {}))
+                    dup_manager.load_into(self.data, loaded) # [dup_manager]
                     if "ai" in loaded:
                         self.data["ai"] = loaded["ai"]
                 else:

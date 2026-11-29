@@ -114,6 +114,8 @@ jobs:
           POLL_INTERVAL: ${{ vars.POLL_INTERVAL }}
           BACKFILL_LIMIT: ${{ vars.BACKFILL_LIMIT }}
           PROFANITY_MIN_LEVEL: ${{ vars.PROFANITY_MIN_LEVEL }}
+          DUP_MANAGER: ${{ vars.DUP_MANAGER }} # [dup_manager]
+          DUP_POLICY: ${{ vars.DUP_POLICY }} # [dup_manager]
 
       - name: Save state
         if: always()

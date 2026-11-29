@@ -37,6 +37,7 @@ from telegram_out import FanoutBale, TelegramLane
 import tg_panel
 import supa_sink
 import admin_brain
+import dup_manager # [dup_manager]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 log = logging.getLogger("balebot")
@@ -52,6 +53,7 @@ SEM = {"olds": [], "c": None, "emb": None, "mem": semantic.Memory(), "cal": sema
 SENT_TS = deque(maxlen=300)   # زمان ارسال‌های اخیر (برای سقف ساعتی)
 SINK = supa_sink.from_env()      # آمار/رویدادها به Supabase (بدون env غیرفعال)؛ هرگز ارسال را مختل نمی‌کند
 BRAIN = admin_brain.from_env()    # ادمین هوشمند: حافظه‌ی چندروزه (ADMIN_BRAIN=off|shadow|on؛ پیش‌فرض off)
+DUPMGR = dup_manager.from_env() # [dup_manager]
 GATE_IMP = {"v": None}        # اهمیتِ پیامِ در حال بررسی (از دروازه)
 # ---- قطعی/خطای سراسری Bale: پیام‌ها رد نمی‌شوند؛ ربات صبر می‌کند و دوباره تلاش می‌کند ----
 OUTAGE = {"until": 0.0, "step": 0, "since": 0.0, "diag_at": 0.0}
@@ -681,19 +683,29 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         STATS["seen"] += 1
         too_old = (getattr(msg, "date", None) is not None and settings.MAX_AGE_HOURS > 0 and
                    (datetime.now(timezone.utc) - msg.date).total_seconds() > settings.MAX_AGE_HOURS * 3600)
+        _dm = DUPMGR.begin(key, msg, STATS) # [dup_manager]
         reason, sig = ("too_old", None) if too_old else classify(raw, text, state)
+        _dm.step("classify", reason) # [dup_manager]
         analysed = False
         if reason in (None, "duplicate"):
             sig = sig or signature(text)
             reason, decided = await apply_semantic(reason, sig, text, state)
+            _dm.step("semantic", reason, env=_dm_env(), decided=decided) # [dup_manager]
             if not decided:
                 reason, analysed = await apply_analyst(reason, sig, text, state)
+                _dm.step("analyst", reason, env=_dm_env(), analysed=analysed) # [dup_manager]
                 if not analysed:
                     reason = await apply_ai(reason, sig, text, state)
+                    _dm.step("ai", reason, env=_dm_env()) # [dup_manager]
+        if reason in (None, "duplicate"): # [dup_manager]
+            reason = DUPMGR.review(reason, sig, text, state, key, msg, analysed=analysed, sem_top=SEM["top"], sem_hi=SEM["cal"].thresholds()[1], recent=RECENT, stats=STATS, trace=_dm) # [dup_manager]
+            _dm.step("dupmgr", reason) # [dup_manager]
         if reason is None and not analysed:
             reason = await apply_gate(text, state)
+            _dm.step("gate", reason, env=_dm_env()) # [dup_manager]
         if reason is None:
             reason = rate_limit_reason(GATE_IMP["v"], time.time())
+            _dm.step("ratecap", reason) # [dup_manager]
         if audit_wanted(reason):
             t = asyncio.create_task(audit_task(text, reason, state)); _BG.add(t); t.add_done_callback(_BG.discard)
         bench_label = True if reason in ("dropword", "ad") else (False if reason is None else None)
@@ -701,6 +713,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
             t = asyncio.create_task(bench_task(text, bench_label, state)); _BG.add(t); t.add_done_callback(_BG.discard)
         if reason:
             STATS[reason] += 1
+            _dm.finish(state, reason) # [dup_manager]
             SINK.event(key[:12], msg.id, "rejected", reason, GATE_IMP["v"] if reason == "rate_cap" else None)
             brain_remember(key, msg, text, sig, "rejected", reason)
         else:
@@ -710,6 +723,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
                 RECENT.append({"w": set(sig["w"]), "n": set(sig["n"]), "p": set(sig.get("p", [])), "text": text[:700], "t": time.time()})
                 del RECENT[:-40]
                 STATS["sent"] += 1
+                _dm.finish(state, None) # [dup_manager]
                 SINK.event(key[:12], msg.id, "sent", None, GATE_IMP["v"])
                 brain_remember(key, msg, text, sig, "sent", None)
                 SENT_TS.append(time.time())
@@ -725,6 +739,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
                 raise
             except Exception as exc:
                 STATS["failed"] += 1
+                _dm.finish(state, "failed") # [dup_manager]
                 _c = _http_code(exc)
                 SINK.event(key[:12], msg.id, "failed", _c or type(exc).__name__)
                 # فقط نوع خطا و پیام کوتاهِ خود Bale/شبکه (بدون متن پیام یا اطلاعات منبع)
@@ -847,6 +862,47 @@ async def changed_entities(client, state, entities):
         return entities
 
 
+def _dm_env(): # [dup_manager]
+    """وضعیت مراحل هوش مصنوعی برای ثبت دلیل SKIPPED (فقط خواندن).""" # [dup_manager]
+    emb = SEM.get("emb") # [dup_manager]
+    on = AIC is not None and AIC.mode != "off" # [dup_manager]
+    return {"sem_on": SEM["mode"] != "off" and emb is not None and bool(getattr(emb, "provider", None)), # [dup_manager]
+            "analyst_on": bool(ANALYST["on"]), "ai_on": on, "gate_on": on and AIC.gate != "off"} # [dup_manager]
+# [dup_manager]
+# [dup_manager]
+async def dm_restore_tick(client, bale, state, entities, tmpdir, scrub): # [dup_manager]
+    """بازیابی «تکراریِ ردشده» (درخواست از پنل): پیام از خود تلگرام دوباره خوانده می‌شود (متن در state نیست) و فقط یک بار به بله می‌رود.""" # [dup_manager]
+    if not state.data.get("dm_restore") or state.data.get("paused") or time.monotonic() < OUTAGE["until"]: # [dup_manager]
+        return # [dup_manager]
+    ents = {key_for(e)[:12]: e for e in entities} # [dup_manager]
+# [dup_manager]
+    async def fetch(src, mid): # [dup_manager]
+        e = ents.get(src) # [dup_manager]
+        if e is None: # [dup_manager]
+            return None # [dup_manager]
+        m = await client.get_messages(e, ids=mid) # [dup_manager]
+        return (e, m) if m else None # [dup_manager]
+# [dup_manager]
+    async def send(src, pair): # [dup_manager]
+        e, m = pair # [dup_manager]
+        own = [getattr(e, "username", None)] + [getattr(u, "username", None) for u in (getattr(e, "usernames", None) or [])] # [dup_manager]
+        text_only = any(settings.confuse(u) in settings.get_text_only() for u in own if u) # [dup_manager]
+        text = clean_message(m.message or "", getattr(m, "entities", None), [getattr(e, "title", None), getattr(e, "username", None), *scrub], settings.BLOCKLIST) # [dup_manager]
+        if not text.strip(): # [dup_manager]
+            raise LookupError("empty after cleaning") # [dup_manager]
+        await forward(bale, m, text, tmpdir, text_only)   # استثنا = ارسال نشده/نامعلوم؛ فقط بازگشت عادی یعنی موفق # [dup_manager]
+        state.add_seen(signature(text), time.time()) # [dup_manager]
+        SENT_TS.append(time.time()) # [dup_manager]
+# [dup_manager]
+    try: # [dup_manager]
+        n = await DUPMGR.process_restores(state, fetch, send) # [dup_manager]
+        if n: # [dup_manager]
+            STATS["dm_restored"] = STATS.get("dm_restored", 0) + n # [dup_manager]
+            log.info("Restored %d message(s) wrongly rejected as duplicate", n) # [dup_manager]
+    except Exception as exc:  # noqa: BLE001  بازیابی هرگز مسیر اصلی را مختل نمی‌کند # [dup_manager]
+        log.warning("Restore failed: %s", type(exc).__name__) # [dup_manager]
+# [dup_manager]
+# [dup_manager]
 async def run():
     required = ["TG_API_ID", "TG_API_HASH", "TG_SESSION", "BALE_BOT_TOKEN", "SOURCES"]
     missing = [n for n in required if not os.environ.get(n, "").strip()]
@@ -924,6 +980,7 @@ async def run():
             log.warning("Telegram panel disabled: %s", type(exc).__name__)
         if panel:
             panel.on_collect = SINK.channel_and_posts      # عکس ساعتی کانال و آمار پست‌ها → Supabase
+            panel.dup_mgr = DUPMGR # [dup_manager]
             panel_tasks = [asyncio.create_task(panel.run()), asyncio.create_task(panel.snapshot_loop())]
             log.info("Telegram panel enabled (%d admin(s))", len(panel.admins))
         if settings.PROMO_LOOP == "on":
@@ -947,6 +1004,7 @@ async def run():
                 except Exception as exc:
                     log.error("Source %s failed: %s", key_for(entity)[:6], type(exc).__name__)
             state.save()
+            await dm_restore_tick(client, bale, state, entities, tmpdir, scrub) # [dup_manager]
             totals = snapshot_metrics(state)
             if tg_lane:
                 BASE_STATUS["tg"] = tg_lane.status()
@@ -954,6 +1012,7 @@ async def run():
                 BASE_STATUS["panel"] = panel.status()
             if BRAIN.enabled:
                 BASE_STATUS["brain"] = BRAIN.status_info()
+            BASE_STATUS["dupmgr"] = DUPMGR.status_info() # [dup_manager]
             if SINK.enabled:
                 BASE_STATUS["supabase"] = SINK.status_info()
                 SINK.status(os.environ.get("GITHUB_RUN_ID"), int((time.time() - STARTED) / 60), STATS,
