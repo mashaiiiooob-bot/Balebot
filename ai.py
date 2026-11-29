@@ -98,12 +98,27 @@ def _post(url, body, headers=None):
         r = requests.post(url, json=body, headers=headers or {}, timeout=20)
         data = r.json() if r.content else {}
         if isinstance(data, dict):   # سهمیه‌ی باقی‌مانده را خودِ سرویس اعلام می‌کند (مثلاً Groq: x-ratelimit-*)
-            rl = {k.lower(): v for k, v in r.headers.items() if k.lower().startswith("x-ratelimit")}
+            rl = {k.lower(): v for k, v in r.headers.items() if k.lower().startswith("x-ratelimit") or k.lower() == "retry-after"}
             if rl:
                 data["_rl"] = rl
         return r.status_code, data
     except Exception as exc:  # آدرس/کلید هرگز چاپ نمی‌شود
         return 0, {"_exc": type(exc).__name__}
+
+
+_DUR = re.compile(r"(\d+(?:\.\d+)?)\s*(ms|s|m|h)?", re.I)
+
+
+def _dur(text):
+    """«2m52.8s» / «23s» / «1ms» / «120» → ثانیه (float)؛ نامعتبر → None."""
+    if text is None:
+        return None
+    t = str(text).strip().lower()
+    toks = _DUR.findall(t)
+    if not toks or _DUR.sub("", t).strip():
+        return None
+    mult = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0, "": 1.0}
+    return sum(float(n) * mult[u] for n, u in toks)
 
 
 class Provider:
@@ -119,6 +134,8 @@ class Provider:
         self.ok = False
         self._last = 0.0
         self._blocked_until = 0.0
+        self._retry_hint = None      # آخرین «چقدر صبر کن»ِ اعلام‌شده‌ی خود سرویس (ثانیه)
+        self._strikes = 0            # ۴۲۹های پشت‌سرهم
         self.calls = self.okc = self.errc = 0
         self.max_out = 120
         self.tokens = self.tok_n = 0
@@ -135,15 +152,29 @@ class Provider:
                 self.tok_n += 1
             if data.get("_rl"):
                 self.rl = data["_rl"]
+            hints = [_dur((data.get("_rl") or {}).get("retry-after"))]
+            for det in ((data.get("error") or {}).get("details") or []):          # Gemini: RetryInfo.retryDelay
+                if isinstance(det, dict) and det.get("retryDelay"):
+                    hints.append(_dur(det["retryDelay"]))
+            hints = [h for h in hints if h is not None]
+            self._retry_hint = max(hints) if hints else None
         except Exception:
             pass
 
+    def _block_after_429(self):
+        """قفل موقت بعد از ۴۲۹: زمانِ اعلام‌شده‌ی خود سرویس (+۱ ثانیه)، وگرنه ۳۰ ثانیه؛ با ۴۲۹ِ پشت‌سرهم دو برابر می‌شود (حداکثر ۱۰ دقیقه).
+        قبلاً همیشه ۶۰۰ ثانیه بود و با یک خطای لحظه‌ایِ سقف دقیقه‌ای، فیلتر هوش مصنوعی ۱۰ دقیقه خاموش می‌شد (پیام‌ها بی‌بررسی می‌رفتند)."""
+        self._strikes += 1
+        base = (self._retry_hint + 1.0) if self._retry_hint else 30.0
+        self._retry_hint = None
+        self._blocked_until = time.monotonic() + max(5.0, min(600.0, base * 2 ** (self._strikes - 1)))
     def _run(self, text):
         """_generate + اندازه‌گیری تأخیر و نرخ خطا (برای مقایسه‌ی سرویس‌ها)."""
         t0 = time.perf_counter()
         status, out = self._generate(text)
         self.calls += 1
         if status == 200 and out is not None:
+            self._strikes = 0
             self.okc += 1
             self.lat.append((time.perf_counter() - t0) * 1000)
         else:
@@ -175,7 +206,7 @@ class Provider:
         body = PROMPT + "".join(f"OLD {i}: {_cut(t)}\n" for i, t in enumerate(old_texts, 1)) + f"NEW: {_cut(new_text)}"
         status, out = self._run(body)
         if status == 429:
-            self._blocked_until = time.monotonic() + 600
+            self._block_after_429()
         return _verdict(out) if status == 200 else None
 
 
@@ -192,7 +223,7 @@ class Provider:
         finally:
             self.max_out = old_max
         if status == 429:
-            self._blocked_until = time.monotonic() + 600
+            self._block_after_429()
         return _analysis(out, len(olds)) if status == 200 else None
 
     def gate(self, text, terms, state):
@@ -202,7 +233,7 @@ class Provider:
         self._last = time.monotonic()
         status, out = self._run(GATE_PROMPT.format(terms=" | ".join(terms)) + _cut(text, 900))
         if status == 429:
-            self._blocked_until = time.monotonic() + 600
+            self._block_after_429()
         if status != 200 or not isinstance(out, dict):
             return None
         b, ad, imp = out.get("banned"), out.get("ad"), out.get("importance")
