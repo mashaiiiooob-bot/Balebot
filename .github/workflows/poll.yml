@@ -63,6 +63,7 @@ jobs:
           SOURCES: ${{ secrets.SOURCES }}
           SOURCES_EXTRA: ${{ secrets.SOURCES_EXTRA }}
           SOURCES_REMOVE: ${{ secrets.SOURCES_REMOVE }}
+          SOURCES_REMOVE_EXTRA: ${{ secrets.SOURCES_REMOVE_EXTRA }}
           SOURCES_ADD: ${{ secrets.SOURCES_ADD }}
           BLOCKLIST: ${{ secrets.BLOCKLIST }}
           DROP_WORDS: ${{ secrets.DROP_WORDS }}
