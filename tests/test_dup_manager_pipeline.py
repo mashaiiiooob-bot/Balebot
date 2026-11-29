@@ -198,6 +198,22 @@ def test_installer_refuses_when_anchor_or_module_missing_without_touching_files(
     assert hk.main([d2]) == 1 and hk.TAG.encode() not in open(os.path.join(d2, "poll.py"), "rb").read()
 
 
+def test_installer_refuses_when_hook_target_moved_to_another_function():
+    """مثل بازآرایی‌ای که «ثبت ارسال موفق» را از process_source به تابع دیگری می‌برد: _dm آنجا تعریف نیست → NameError → ارسال دوباره."""
+    d = copy_project()
+    p = os.path.join(d, "poll.py")
+    t = open(p, encoding="utf-8").read()
+    assert t.count('                STATS["sent"] += 1\n') == 1
+    t = t.replace('                STATS["sent"] += 1\n', '                record_sent()\n').replace(
+        "\nasync def process_source(", '\ndef record_sent():\n    STATS["sent"] += 1\n\n\nasync def process_source(', 1)
+    open(p, "w", encoding="utf-8").write(t)
+    snap = {n: open(os.path.join(d, n), "rb").read() for n in hk.FILES}
+    assert hk.main([d]) == 1                                              # نصاب به‌جای نصب خراب، رد می‌کند
+    assert {n: open(os.path.join(d, n), "rb").read() for n in hk.FILES} == snap
+    ok = open(os.path.join(ROOT, "poll.py"), encoding="utf-8").read()
+    assert hk.scope_errors(hk.install_text(hk.strip(ok), hk.POLL, "poll.py")) == []   # poll.py واقعی سالم است
+
+
 def test_installer_preserves_crlf():
     d = copy_project()
     for n in hk.FILES:

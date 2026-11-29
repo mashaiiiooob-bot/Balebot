@@ -14,6 +14,7 @@
 - --revert فقط خطوط علامت‌دار «# [dup_manager]» را برمی‌دارد (روی نصب ناقص هم کار می‌کند) و دوباره اجرا بی‌اثر است.
 - --repair = برگرداندن کامل + نصب دوباره، به‌صورت یک عملیات اتمی.
 """
+import ast
 import os
 import re
 import shutil
@@ -175,9 +176,37 @@ def classify(text, table, name):
     return ("complete" if expected == text else "partial"), clean, expected, ""
 
 
+def scope_errors(text, name="poll.py"):
+    """هر استفاده از «_dm» باید داخل تابعی باشد که خودش (یا تابع بیرونی‌اش) _dm را تعریف/پارامتر دارد؛ وگرنه در زمان اجرا NameError می‌شود
+    (مثلاً وقتی بخشی از process_source به تابع دیگری منتقل شده باشد) و ارسالِ موفق «شکست» حساب می‌شود."""
+    errs = []
+
+    def defines(fn):
+        a = fn.args
+        names = {x.arg for x in a.args + a.kwonlyargs + a.posonlyargs} | {x.arg for x in (a.vararg, a.kwarg) if x}
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Name) and n.id == "_dm" and isinstance(n.ctx, ast.Store):
+                names.add("_dm")
+        return "_dm" in names
+
+    def visit(node, ok, where):
+        for ch in ast.iter_child_nodes(node):
+            if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                visit(ch, ok or defines(ch), ch.name)
+            else:
+                if isinstance(ch, ast.Name) and ch.id == "_dm" and isinstance(ch.ctx, ast.Load) and not ok:
+                    errs.append(f"{name}:{ch.lineno} «_dm» در تابع «{where}» تعریف نشده")
+                visit(ch, ok, where)
+
+    visit(ast.parse(text), False, "<module>")
+    return errs
+
+
 def _verify_text(name, text, table):
     if name.endswith(".py"):
         compile(text, name, "exec")
+    if name == "poll.py" and scope_errors(text, name):
+        raise HookError("؛ ".join(scope_errors(text, name)[:3]) + " — ساختار poll.py با لنگرها سازگار نیست")
     st, _, _, err = classify(text, table, name)
     if st != "complete":
         raise HookError(f"{name}: تأیید ناموفق ({st}) {err}")
