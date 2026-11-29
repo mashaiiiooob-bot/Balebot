@@ -118,7 +118,7 @@ def get_sources():
         out.append(item)
     for item in _parse(os.environ.get("SOURCES_ADD", "")):
         key = _norm_source(item)
-        if key in seen:
+        if confuse(key) in removed or key in seen:
             continue
         seen.add(key)
         out.append(item)
