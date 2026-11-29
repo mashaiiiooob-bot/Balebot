@@ -97,7 +97,8 @@ def get_text_only():
 
 def get_remove_terms():
     """عبارت‌های SOURCES_REMOVE (نرمال‌شده)؛ برای حذف منبع بر اساس یوزرنیم یا عنوان بعد از resolve هم استفاده می‌شود."""
-    return [x.strip().lstrip("@").lower() for x in os.environ.get("SOURCES_REMOVE", "").replace(",", "\n").splitlines() if x.strip()]
+    raw = os.environ.get("SOURCES_REMOVE", "") + "\n" + os.environ.get("SOURCES_REMOVE_EXTRA", "")
+    return [x.strip().lstrip("@").lower() for x in raw.replace(",", "\n").splitlines() if x.strip()]
 
 
 def get_add_terms():
