@@ -123,6 +123,8 @@ def _dur(text):
 
 class Provider:
     name = "base"
+    _strikes = 0                # پیش‌فرض‌های سطح کلاس: زیرکلاس/ساختگی‌ای که __init__ را صدا نزند هم در مسیر ۴۲۹ نمی‌ترکد
+    _retry_hint = None
     min_interval = 5.0
     default_limit = 500
 
