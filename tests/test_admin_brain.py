@@ -121,6 +121,28 @@ assert len(AB.filter_pairs(pairs, dcompare)) == 2
 rep = AB.render_report({"stats": {"total": 10, "sent": 4, "dup": 3, "no_emb": 1}}, [{"sim": .9, "a_text": "الف" * 3, "b_text": "ب" * 3}], 48, .86)
 assert "ادمین هوشمند" in rep and "الفالفالف" in rep
 
+# ---- گزارش روزانه: آدرس، قالب، و رفتار client
+os.environ.pop("DIGEST_URL", None)
+assert AB.digest_url("https://x/functions/v1/balebot-admin") == "https://x/functions/v1/balebot-digest" and AB.digest_url("https://custom/fn") == ""
+os.environ["DIGEST_URL"] = "https://d/fn"; assert AB.digest_url("anything") == "https://d/fn"; os.environ.pop("DIGEST_URL")
+DG = {"hours": 24, "cur": {"sent": 290, "duplicate": 89, "rate_cap": 48, "not_news": 312, "ad": 257, "dropword": 269, "no_text": 218, "low_importance": 254},
+      "prev": {"sent": 268, "duplicate": 138}, "cap": {"dropped": 48, "dropped4": 20, "sent": 298},
+      "peak": [{"h": 16, "dropped": 8, "sent": 18}, {"h": 3, "dropped": 0, "sent": 2}], "mem": {"total": 24, "sent": 14, "sent_no_emb": 2, "dup_linked": 0}}
+txt = AB.render_digest(DG)
+assert "منتشر: 290" in txt and "+22 نسبت به بازه‌ی قبل" in txt and "تکراری گرفته‌شده: 89" in txt and "-49 نسبت به بازه‌ی قبل" in txt
+_rl = [l for l in txt.split("\n") if l.startswith("دلیل‌های اصلیِ ردشدن")][0]
+assert "غیرخبری 312" in _rl and "کلمه‌ی ممنوعه 269" in _rl and "تبلیغ 257" in _rl and "کم‌اهمیت 254" in _rl and "بدون متن 218" in _rl
+assert "تکراری" not in _rl and "سقف ساعتی" not in _rl                                # فقط ۵ دلیل برتر؛ تکراری/سقف خط‌های جدا دارند
+assert "48 پیام دور ریخته شد که 20" in txt and "16:00 UTC (8 حذف در برابر 18 ارسال)" in txt and "03:00" not in txt   # ساعت بدون حذف نمایش داده نمی‌شود
+assert "2 ارسال‌شده بدون بردار" in txt and "http" not in txt                        # فقط عدد؛ هیچ لینک/متنی
+assert "✅ هیچ پیامی" in AB.render_digest({**DG, "cap": {"dropped": 0, "dropped4": 0, "sent": 5}, "peak": []})
+assert "دریافت: 0" in AB.render_digest({"hours": 6, "cur": {}, "prev": {}, "cap": {}, "peak": [], "mem": {}})     # بازه‌ی خالی خطا نمی‌دهد
+s = Sess(R(200, {"ok": True, **DG})); b, _ = mk(s)
+got = b.digest(24); assert got and got["cur"]["sent"] == 290
+assert s.calls[0][0].endswith("/balebot-digest") and s.calls[0][1] == {"kind": "digest", "hours": 24} and b.url.endswith("/balebot-admin")   # URL اصلی برمی‌گردد
+b, _ = mk(Sess(R(500, {"ok": False}))); assert b.digest(24) is None
+b = AB.Brain("https://custom/fn", "K" * 40, session=Sess(), clock=Clock()); assert b.digest(24) is None             # آدرس قابل‌اشتقاق نیست
+
 # ================= یکپارچگی با poll.apply_semantic =================
 import poll
 from state import State

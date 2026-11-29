@@ -45,7 +45,7 @@ log = logging.getLogger("balebot")
 # شمارنده‌های بی‌نام (فقط عدد) برای عیب‌یابی؛ در status.json نوشته می‌شود
 STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "duplicate": 0, "sent": 0, "failed": 0,
          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
-         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "rate_cap": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
+         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "rate_cap": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
          "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0}
 AIC = None
 ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
@@ -448,6 +448,72 @@ def sem_info():
             "calibration": {k: v for k, v in sorted(SEM["cal"].b.items())}}
 
 
+DEFER_Q = []      # صف اولویتِ پیام‌های مهمِ ردشده به‌خاطر سقف ساعتی (فقط حافظه؛ هر عنصر یک dict)
+
+
+def defer_enqueue(key, msg, raw, text, sig, text_only, tmpdir, imp, now=None):
+    """پیام مهمِ رد‌شده به‌خاطر سقف را نگه می‌دارد. True = در صف ماند (حذف نشد)."""
+    if settings.DEFER_MODE != "on" or settings.MAX_PER_HOUR <= 0 or imp is None or imp < settings.DEFER_MIN_IMP:
+        return False
+    item = {"imp": imp, "t": now or time.time(), "key": key, "msg": msg, "raw": raw, "text": text, "sig": sig or signature(text),
+            "text_only": text_only, "tmpdir": tmpdir}
+    DEFER_Q.append(item)
+    if len(DEFER_Q) > settings.DEFER_MAX_QUEUE:
+        DEFER_Q.sort(key=lambda it: (it["imp"], it["t"]))         # سرریز: کم‌اهمیت‌ترین، و در اهمیت برابر قدیمی‌ترین (کهنه‌تر؛ نزدیک انقضا) حذف می‌شود
+        victim = DEFER_Q.pop(0)
+        if victim is not item:
+            defer_reject(victim, "defer_dropped")
+            return True
+        return False
+    return True
+
+
+def defer_reject(item, stat):
+    STATS[stat] += 1
+    SINK.event(item["key"][:12], item["msg"].id, "rejected", "rate_cap", item["imp"])
+
+
+async def send_deferred(bale, state, it):
+    """ارسال پیامِ صف‌مانده با همان مسیر امن معمول؛ قبلش دوباره تکراری‌بودن (نسبت به خبرهایی که در این فاصله رفته‌اند) سنجیده می‌شود."""
+    key, msg, text = it["key"], it["msg"], it["text"]
+    reason, sig = classify(it["raw"], text, state)
+    sig = sig or it["sig"]
+    GATE_IMP["v"] = it["imp"]
+    if reason is None:
+        reason, _ = await apply_semantic(None, sig, text, state)
+    if reason:
+        STATS["defer_dup"] += 1
+        SINK.event(key[:12], msg.id, "rejected", reason, it["imp"])
+        brain_remember(key, msg, text, sig, "rejected", reason)
+        return
+    try:
+        await forward(bale, msg, text, it["tmpdir"], it["text_only"])
+    except Exception as exc:                    # noqa: BLE001  (شکست در ارسال صف: دیگر تلاش نمی‌شود؛ خبر در حال کهنه‌شدن است)
+        STATS["defer_failed"] += 1
+        SINK.event(key[:12], msg.id, "failed", _http_code(exc) or type(exc).__name__)
+        return
+    STATS["defer_sent"] += 1
+    record_sent(state, key, key[:6], msg, text, sig)
+
+
+async def drain_deferred(bale, state):
+    """هر دور: منقضی‌ها حذف؛ تا وقتی ظرفیت ساعتی هست، مهم‌ترین پیامِ صف (هم‌اهمیت: تازه‌ترین) ارسال می‌شود."""
+    if not DEFER_Q:
+        return
+    now = time.time()
+    for it in [i for i in DEFER_Q if now - i["t"] > settings.DEFER_MAX_MIN * 60]:
+        DEFER_Q.remove(it)
+        defer_reject(it, "defer_expired")
+    if time.monotonic() < OUTAGE["until"] or state.data.get("paused"):
+        return
+    while DEFER_Q:
+        best = max(DEFER_Q, key=lambda i: (i["imp"], i["t"]))
+        if rate_limit_reason(best["imp"], time.time()):
+            return                              # هنوز ظرفیت نیست
+        DEFER_Q.remove(best)
+        await send_deferred(bale, state, best)
+
+
 def rate_limit_reason(imp, now):
     """سقف نرم ساعتی برای حفاظت از بله (۴۲۹) و کم‌کردن حجم: بالاتر از سقف فقط اهمیت ۵ (یا نامشخص نه)؛ دو برابر سقف هیچ."""
     cap = settings.MAX_PER_HOUR
@@ -656,6 +722,27 @@ def project_snapshot(state, n_sources, n_failed, tg_lane):
             "ai_providers": ([{"name": p.name, "ok": True} for p in AIC.providers] + [{"name": p.name, "ok": False} for p in AIC.failed]) if AIC else []}
 
 
+def record_sent(state, key, tag, msg, text, sig):
+    """حسابداریِ ارسال موفق برای مسیر صف اولویت (send_deferred).
+    process_source همین کارها را «درون‌خطی» انجام می‌دهد، چون نصاب dup_manager به خطوط آن لنگر می‌اندازد؛ هم‌ارزیِ این دو مسیر را
+    tests/test_defer.py می‌سنجد (ناهم‌خوانی = تست قرمز)."""
+    state.add_seen(sig, time.time())
+    RECENT.append({"w": set(sig["w"]), "n": set(sig["n"]), "p": set(sig.get("p", [])), "text": text[:700], "t": time.time()})
+    del RECENT[:-40]
+    STATS["sent"] = STATS["sent"] + 1   # عمداً «+= 1» نیست: لنگر نصاب dup_manager همان خط را در process_source باید «دقیقاً یک‌بار» پیدا کند
+    SINK.event(key[:12], msg.id, "sent", None, GATE_IMP["v"])
+    brain_remember(key, msg, text, sig, "sent", None)
+    SENT_TS.append(time.time())
+    if SEM["vec"] is not None:
+        SEM["mem"].add(SEM["vec"], text, sig)
+    if OUTAGE["since"]:
+        log.info("Bale is back after %d s", int(time.time() - OUTAGE["since"]))
+    OUTAGE.update({"until": 0.0, "step": 0, "since": 0.0})
+    if getattr(msg, "date", None):
+        LAT_E2E.append((datetime.now(timezone.utc) - msg.date).total_seconds() * 1000)
+    log.info("Forwarded source=%s", tag)
+
+
 async def process_source(client, bale, state, entity, tmpdir, scrub=()):
     if state.data.get("paused"):       # توقف ارسال از پنل تلگرام؛ checkpoint جلو نمی‌رود (پس از ادامه، پیام‌های مجاز ارسال می‌شوند)
         return
@@ -716,9 +803,13 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         if bench_label is not None and bench_wanted():
             t = asyncio.create_task(bench_task(text, bench_label, state)); _BG.add(t); t.add_done_callback(_BG.discard)
         if reason:
+            # rate_cap = دفعاتِ رسیدن به سقف (چه صف‌مانده چه حذف‌شده). خط بعد بدون توضیحِ انتهایی بماند: لنگر نصاب dup_manager تطبیق کامل خط است
             STATS[reason] += 1
             _dm.finish(state, reason) # [dup_manager]
-            SINK.event(key[:12], msg.id, "rejected", reason, GATE_IMP["v"] if reason == "rate_cap" else None)
+            if reason == "rate_cap" and defer_enqueue(key, msg, raw, text, sig, text_only, tmpdir, GATE_IMP["v"]):
+                STATS["deferred"] += 1          # حذف نشد: در صف اولویت می‌ماند (DEFER_MODE=on)؛ رویداد نهایی بعداً ثبت می‌شود
+            else:
+                SINK.event(key[:12], msg.id, "rejected", reason, GATE_IMP["v"] if reason == "rate_cap" else None)
             brain_remember(key, msg, text, sig, "rejected", reason)
         else:
             try:
@@ -1007,6 +1098,10 @@ async def run():
                     await asyncio.sleep(exc.seconds + 1)
                 except Exception as exc:
                     log.error("Source %s failed: %s", key_for(entity)[:6], type(exc).__name__)
+            try:
+                await drain_deferred(bale, state)
+            except Exception as exc:            # noqa: BLE001
+                log.error("Deferred drain failed: %s", type(exc).__name__)
             state.save()
             await dm_restore_tick(client, bale, state, entities, tmpdir, scrub) # [dup_manager]
             totals = snapshot_metrics(state)
