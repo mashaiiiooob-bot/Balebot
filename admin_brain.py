@@ -293,7 +293,8 @@ def digest_url(admin_url=""):
 
 _LABELS = {"duplicate": "تکراری", "ad": "تبلیغ", "ai_ad": "تبلیغ (هوش مصنوعی)", "dropword": "کلمه‌ی ممنوعه", "ai_banned": "ممنوعه (هوش مصنوعی)",
            "not_news": "غیرخبری", "low_importance": "کم‌اهمیت", "rate_cap": "سقف ساعتی", "profanity": "ناسزا", "no_text": "بدون متن",
-           "emptied_by_cleaner": "تهی‌شده پس از پاک‌سازی"}
+           "emptied_by_cleaner": "تهی‌شده پس از پاک‌سازی",
+           "story_followup": "ادامه‌ی بی‌اطلاعاتِ همان ماجرا", "story_unchecked": "ماجرای شلوغِ بدون بررسی AI"}
 
 
 def _delta(now, before):

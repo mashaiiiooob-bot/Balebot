@@ -45,7 +45,7 @@ log = logging.getLogger("balebot")
 # شمارنده‌های بی‌نام (فقط عدد) برای عیب‌یابی؛ در status.json نوشته می‌شود
 STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "duplicate": 0, "sent": 0, "failed": 0,
          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
-         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "rate_cap": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
+         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
          "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0}
 AIC = None
 ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
@@ -55,6 +55,7 @@ SINK = supa_sink.from_env()      # آمار/رویدادها به Supabase (بد
 BRAIN = admin_brain.from_env()    # ادمین هوشمند: حافظه‌ی چندروزه (ADMIN_BRAIN=off|shadow|on؛ پیش‌فرض off)
 DUPMGR = dup_manager.from_env() # [dup_manager]
 GATE_IMP = {"v": None}        # اهمیتِ پیامِ در حال بررسی (از دروازه)
+STORY_META = {"n": 0, "fu": "", "of": 0}   # «ماجرا»ی پیامِ در حال بررسی: n = پست‌های ارسال‌شده‌ی هم‌ماجرا، fu/of = قضاوت تحلیل‌گر (برای هر پیام صفر می‌شود)
 # ---- قطعی/خطای سراسری Bale: پیام‌ها رد نمی‌شوند؛ ربات صبر می‌کند و دوباره تلاش می‌کند ----
 OUTAGE = {"until": 0.0, "step": 0, "since": 0.0, "diag_at": 0.0}
 SERVICE_ERR = re.compile(r"Bale HTTP (?:401|403|404|408|429|5\d\d)|Bale network error")
@@ -224,6 +225,7 @@ async def apply_semantic(reason, sig, text, state):
     ctx = dedupe_context(state.recent_seen(now))
     cands = mem.top(vec, sig, now, dedupe_compare, ctx)
     warm = mem.warm()
+    db = None
     if BRAIN.enabled:                           # حافظه‌ی چندروزه (Supabase): بعد از ریستارت هم فراموش نمی‌شود
         db = await asyncio.to_thread(BRAIN.match, vec, getattr(emb, "model", None), sig, now, dedupe_compare, ctx)
         if db is None:
@@ -235,6 +237,12 @@ async def apply_semantic(reason, sig, text, state):
             STATS["brain_shadow_would_dup"] += 1    # حالت shadow: فقط اندازه‌گیری؛ تصمیم عوض نمی‌شود
     if cands:
         SEM["top"] = (cands[0][0], cands[0][1].get("id"))
+    if settings.STORY_MODE != "off":            # اندازه‌ی «ماجرا»: پست‌های ارسال‌شده‌ی اخیر که (زنجیره‌ای، بدون تضاد مکان/عدد) به این پیام وصل‌اند
+        win = settings.STORY_WINDOW_H * 3600
+        comp = mem.linked(vec, sig, now, dedupe_compare, ctx, settings.STORY_SIM, win)
+        counted = {e["text"][:200] for e in comp}
+        extra = [e for c0, e in (db or []) if c0 >= settings.STORY_SIM and now - e["t"] <= win and e["text"][:200] not in counted]   # حافظه‌ی DB: بعد از ریستارت هم می‌ماند
+        STORY_META["n"] = len(comp) + len(extra)
     lo, hi = SEM["cal"].thresholds()
     if cands and cands[0][0] > lo:
         SEM["olds"], SEM["c"] = [x[1]["text"] for x in cands], cands[0][0]   # همتاها برای تحلیل‌گر
@@ -284,7 +292,10 @@ def brain_remember(key, msg, text, sig, outcome, reason):
             return
         early = reason in admin_brain.EARLY_REASONS
         top = None if early else SEM["top"]
-        BRAIN.remember(key[:12], msg.id, text, sig or signature(text), None if early else SEM["vec"],
+        sg = sig or signature(text)
+        if settings.STORY_MODE != "off" and not early:
+            sg = dict(sg, story={"n": STORY_META["n"], "fu": STORY_META["fu"], "of": STORY_META["of"]})
+        BRAIN.remember(key[:12], msg.id, text, sg, None if early else SEM["vec"],
                        None if early else getattr(SEM["emb"], "model", None), outcome, reason,
                        dup_of=(top[1] if reason == "duplicate" and top else None), score=(top[0] if top else None),
                        importance=(None if early else GATE_IMP["v"]))
@@ -305,10 +316,17 @@ def analysis_verdict(res):
     return None
 
 
+def story_followup(res):
+    """ادامه‌ی بی‌اطلاعاتِ همان ماجرا: تکرار یا تفسیر، نه «تحولِ» واقعاً تازه. اهمیت ۵ همیشه می‌رود."""
+    return bool((res.get("story_of") or 0) > 0 and res.get("follow_up") in ("repeat", "commentary") and res["importance"] < 5)
+
+
 def veto_confirmed(verdict, second):
     """نظر دوم: حذف فقط با توافق. اگر نظر دوم در دسترس نباشد: ممنوع/تبلیغ/کم‌اهمیت پذیرفته می‌شود، ولی «تکراری» نه (پیام تازه نباید حذف شود)."""
     if second is None:
-        return verdict != "duplicate"
+        return verdict not in ("duplicate", "story_followup")      # پیام تازه بدون نظر دوم حذف نمی‌شود
+    if verdict == "story_followup":
+        return story_followup(second)
     if verdict == "ai_banned":
         return second["banned"]
     if verdict == "ai_ad":
@@ -338,9 +356,15 @@ async def apply_analyst(reason, sig, text, state):
     STATS["analyst_calls"] += 1
     STATS[f"imp_{res['importance']}"] += 1
     GATE_IMP["v"] = res["importance"]
+    STORY_META["of"], STORY_META["fu"] = res.get("story_of", 0), res.get("follow_up", "")
     if SEM["c"] is not None and olds and olds == SEM["olds"]:
         SEM["cal"].add(SEM["c"], res["same_event_as"] > 0 and not res["adds_new_info"])   # برچسب خودکار برای آستانه‌ها
     verdict = analysis_verdict(res)
+    if verdict is None and story_followup(res):
+        if settings.STORY_MODE == "on":
+            verdict = "story_followup"          # تکرار/تفسیرِ همان ماجرا (با تأیید نظر دوم حذف می‌شود)
+        elif settings.STORY_MODE == "shadow":
+            STATS["story_followup_shadow"] += 1
     if verdict is None:
         if reason == "duplicate":
             STATS["analyst_rescued"] += 1
@@ -479,6 +503,7 @@ async def send_deferred(bale, state, it):
     reason, sig = classify(it["raw"], text, state)
     sig = sig or it["sig"]
     GATE_IMP["v"] = it["imp"]
+    STORY_META.update(n=0, fu="", of=0)
     if reason is None:
         reason, _ = await apply_semantic(None, sig, text, state)
     if reason:
@@ -770,6 +795,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         if msg.id <= last:
             continue
         raw = msg.message or ""
+        STORY_META.update(n=0, fu="", of=0)
         text = clean_message(raw, getattr(msg, "entities", None), names, settings.BLOCKLIST)
         STATS["seen"] += 1
         too_old = (getattr(msg, "date", None) is not None and settings.MAX_AGE_HOURS > 0 and
@@ -794,6 +820,12 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         if reason is None and not analysed:
             reason = await apply_gate(text, state)
             _dm.step("gate", reason, env=_dm_env()) # [dup_manager]
+        if reason is None and settings.STORY_MODE != "off" and GATE_IMP["v"] is None and STORY_META["n"] >= settings.STORY_UNCHECKED_MIN:
+            # AI هیچ اهمیتی نداد (در دسترس نبود) و این ماجرا از قبل چند پست دارد: پیامِ بی‌بررسی به یک ماجرای شلوغ اضافه نمی‌شود
+            if settings.STORY_MODE == "on":
+                reason = "story_unchecked"
+            else:
+                STATS["story_unchecked_shadow"] += 1
         if reason is None:
             reason = rate_limit_reason(GATE_IMP["v"], time.time())
             _dm.step("ratecap", reason) # [dup_manager]

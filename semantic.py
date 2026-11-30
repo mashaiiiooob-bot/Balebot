@@ -163,6 +163,27 @@ class Memory:
     def warm(self):
         return len(self.items) >= 30
 
+    def linked(self, vec, sig, now, compare, ctx, thr, window_s, hops=2, cap=12):
+        """هم‌ماجراها: پیام‌های ارسال‌شده‌ی اخیر که (تا `hops` پله، زنجیره‌ای) به این پیام وصل‌اند. اتصال = شباهت ≥ thr و بدون قفل مکان/عدد.
+        ماجراها زنجیره‌ای رشد می‌کنند (الف~ب، ب~ج ولی الف≁ج)، پس فقط همسایه‌ی مستقیم کافی نیست؛ سقف پله/اندازه از رانش جلوگیری می‌کند."""
+        live = [e for e in self.items if now - e["t"] <= window_s]
+        sg = lambda e: {"w": e["sig"]["w"], "n": e["sig"]["n"], "p": e["sig"].get("p", [])}
+        comp = [e for e in live if cosine(vec, e["v"]) >= thr and not compare(sig, sg(e), ctx)["conflict"]]
+        comp.sort(key=lambda e: -cosine(vec, e["v"]))      # سقف از شبیه‌ترین‌ها شروع می‌شود
+        comp = comp[:cap]
+        seen = {id(e) for e in comp}
+        frontier = list(comp)
+        for _ in range(max(0, hops - 1)):
+            nxt = []
+            for cur in frontier:
+                for e in live:
+                    if id(e) in seen or len(comp) >= cap:
+                        continue
+                    if cosine(cur["v"], e["v"]) >= thr and not compare(sg(cur), sg(e), ctx)["conflict"]:
+                        seen.add(id(e)); comp.append(e); nxt.append(e)
+            frontier = nxt
+        return comp
+
     def top(self, vec, sig, now, compare, ctx, k=3):
         """نزدیک‌ترین‌ها به‌جز آن‌هایی که قفل مکان/عدد دارند. خروجی: [(cos, entry)]"""
         out = []

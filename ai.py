@@ -58,6 +58,29 @@ ANALYST_PROMPT = (
     '"newsworthy": true|false, "same_event_as": 0, "adds_new_info": true|false}}\n\n'
 )
 
+# دستورهای «ماجرا» فقط وقتی STORY_MODE=shadow|on باشد به پرامپت اضافه می‌شوند؛ در حالت off پرامپت دقیقاً مثل قبل است.
+_STORY_TASKS = (
+    "8. story_of: the index (1-N) of the OLD message that belongs to the SAME ongoing STORY as this message (the same underlying event "
+    "or storyline, even if the outlet, wording, figures or details differ), or 0 if this message starts a new story. Sharing only a "
+    "broad topic (same region, same war, same country, same currency) is NOT the same story.\n"
+    "9. follow_up (only when story_of > 0): how this message relates to that story. 'repeat' = the same facts again (another outlet, "
+    "rephrased, re-sent, or only a tiny correction of a figure or wording); 'commentary' = a reaction, opinion, analysis, quote, "
+    "price or number tick, or background that adds no materially new fact; 'development' = a materially NEW fact that changes the picture "
+    "(new casualties or damage, a new actor or official decision, a confirmation or denial, escalation or de-escalation, a new "
+    "location or target). Be STRICT: when unsure between 'development' and the others, choose the others. Use an empty string when story_of is 0.\n"
+)
+_STORY_SCHEMA = '"adds_new_info": true|false, "story_of": 0, "follow_up": "repeat|commentary|development"}}'
+
+
+def analyst_prompt(story=None):
+    """پرامپت تحلیل‌گر؛ story=None ⇒ از متغیر محیطی STORY_MODE خوانده می‌شود."""
+    if story is None:
+        story = os.environ.get("STORY_MODE", "").strip().lower() in ("shadow", "on")
+    if not story:
+        return ANALYST_PROMPT
+    p = ANALYST_PROMPT.replace("Reply with JSON only:", _STORY_TASKS + "Reply with JSON only:", 1)
+    return p.replace('"adds_new_info": true|false}}', _STORY_SCHEMA, 1)
+
 
 def _analysis(out, n_old):
     """اعتبارسنجی سخت‌گیرانه‌ی خروجی تحلیل؛ هر فیلد نامعتبر = کل پاسخ نامعتبر (None)."""
@@ -71,7 +94,14 @@ def _analysis(out, n_old):
         return None
     if isinstance(same, bool) or not isinstance(same, int) or not 0 <= same <= n_old:
         return None
+    story_of = out.get("story_of", 0)           # فیلدهای «ماجرا» اختیاری‌اند: نبودن/نامعتبربودنشان کل پاسخ را باطل نمی‌کند
+    if isinstance(story_of, bool) or not isinstance(story_of, int) or not 0 <= story_of <= n_old:
+        story_of = 0
+    follow_up = out.get("follow_up") if story_of else ""
+    if follow_up not in ("repeat", "commentary", "development"):
+        follow_up = ""
     return {"importance": imp, "banned": b, "ad": ad, "newsworthy": nw, "same_event_as": same, "adds_new_info": adds,
+            "story_of": story_of, "follow_up": follow_up,
             "banned_why": str(out.get("banned_why") or "")[:40], "summary": str(out.get("summary") or "")[:160]}
 
 
@@ -217,7 +247,7 @@ class Provider:
         state.data["ai"][self.name] += 1
         state.dirty = True
         self._last = time.monotonic()
-        prompt = (ANALYST_PROMPT.format(terms=" | ".join(terms[:120])) + "".join(f"OLD {i}: {_cut(t, 700)}\n" for i, t in enumerate(olds, 1))
+        prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])) + "".join(f"OLD {i}: {_cut(t, 700)}\n" for i, t in enumerate(olds, 1))
                   + f"\nMESSAGE: {_cut(text, 3500)}")
         old_max, self.max_out = self.max_out, 360
         try:

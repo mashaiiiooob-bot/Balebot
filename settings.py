@@ -37,6 +37,12 @@ PROMO_TEXT = _get("PROMO_TEXT", "آیدی ما در تلگرام : @Bale_Dr")
 PROMO_INTERVAL = max(20, int(_get("PROMO_INTERVAL", "60")))      # فاصله‌ی ارسال‌ها (حداقل ۲۰ ثانیه)
 PROMO_VISIBLE = max(1, int(_get("PROMO_VISIBLE", "50")))         # مدت ماندن پیام قبل از حذف
 MAX_PER_HOUR = int(_get("MAX_PER_HOUR", "20"))   # سقف نرم ساعتی: بالاتر از آن فقط اهمیت ۵؛ دو برابر آن هیچ (۰ = خاموش)
+STORY_MODE = _get("STORY_MODE", "off").lower()            # off | shadow | on: جلوگیری از تکرارِ «ماجرا» (ادامه‌ی بی‌اطلاعاتِ همان خبر)
+if STORY_MODE not in ("off", "shadow", "on"):
+    STORY_MODE = "off"
+STORY_SIM = float(_get("STORY_SIM", "0.82"))               # آستانه‌ی «هم‌ماجرا» (شباهت معنایی)؛ برای شبکه‌ی ایمنیِ بدون-AI
+STORY_WINDOW_H = float(_get("STORY_WINDOW_H", "6"))         # پنجره‌ی ماجرا (ساعت)
+STORY_UNCHECKED_MIN = int(_get("STORY_UNCHECKED_MIN", "2"))  # وقتی AI در دسترس نیست و ماجرا از قبل ≥ این تعداد پست دارد، پیام بی‌بررسی نمی‌رود
 DEFER_MODE = _get("DEFER_MODE", "off").lower()           # on = پیام مهمِ ردشده به‌خاطر سقف ساعتی حذف نمی‌شود؛ در صف می‌ماند تا ظرفیت آزاد شود
 DEFER_MIN_IMP = int(_get("DEFER_MIN_IMP", "4"))           # فقط اهمیت ≥ این مقدار در صف می‌ماند
 DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی ماندن در صف (دقیقه)؛ بعد از آن خبر کهنه است
