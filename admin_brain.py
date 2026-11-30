@@ -16,6 +16,7 @@ import asyncio
 import collections
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -24,6 +25,7 @@ import requests
 
 DIMS = 1024                     # BGE-M3؛ Gemini با outputDimensionality=1024 (semantic.py)
 MODES = ("off", "shadow", "on")
+_URL = re.compile(r"(?:https?://|www\.|t\.me/|telegram\.me/)\S+", re.I)   # لینک‌ها در حافظه ذخیره نمی‌شوند (ممکن است منبع را لو بدهند)
 EARLY_REASONS = frozenset({"no_text", "emptied_by_cleaner", "ad", "dropword", "profanity", "not_news", "too_old"})
 
 
@@ -175,7 +177,8 @@ class Brain:
     # ---- ذخیره
     def remember(self, src, msg_id, text, sig, vec, model, outcome, reason=None, dup_of=None, score=None, importance=None):
         try:
-            if not (text or "").strip() or outcome not in ("sent", "rejected", "failed"):
+            text = re.sub(r"[ \t]{2,}", " ", _URL.sub("", text or "")).strip()
+            if not text or outcome not in ("sent", "rejected", "failed"):
                 return
             row = {"src": str(src)[:32], "msg_id": int(msg_id), "text": text[:1500], "sig": sig, "outcome": outcome,
                    "reason": (str(reason)[:40] if reason else None), "dup_of": dup_of,
@@ -241,6 +244,18 @@ class Brain:
             return None
         return data
 
+    def digest(self, hours=24):
+        """آمار تجمیعی (بدون متن/نام منبع) از Edge Function جداگانه‌ی balebot-digest؛ None = ناموفق."""
+        url = digest_url(self.url)
+        if not url:
+            return None
+        saved, self.url = self.url, url
+        try:
+            code, data = self._post({"kind": "digest", "hours": hours}, timeout=30)
+        finally:
+            self.url = saved
+        return data if code == 200 and isinstance(data, dict) and data.get("ok") else None
+
     def status_info(self):
         with self.lock:
             queued = len(self.q)
@@ -269,7 +284,78 @@ def from_env():
                  old_margin=_env_float("BRAIN_OLD_MARGIN", 0.03, 0.0, 0.2), retention_days=_env_int("BRAIN_RETENTION_DAYS", 14, 3, 60))
 
 
-# ------------------------------------------------------------------ بازبینی (CLI): python admin_brain.py audit
+def digest_url(admin_url=""):
+    url = os.environ.get("DIGEST_URL", "").strip()
+    if url:
+        return url
+    return admin_url.replace("balebot-admin", "balebot-digest") if "balebot-admin" in admin_url else ""
+
+
+_LABELS = {"duplicate": "تکراری", "ad": "تبلیغ", "ai_ad": "تبلیغ (هوش مصنوعی)", "dropword": "کلمه‌ی ممنوعه", "ai_banned": "ممنوعه (هوش مصنوعی)",
+           "not_news": "غیرخبری", "low_importance": "کم‌اهمیت", "rate_cap": "سقف ساعتی", "profanity": "ناسزا", "no_text": "بدون متن",
+           "emptied_by_cleaner": "تهی‌شده پس از پاک‌سازی"}
+
+
+def _delta(now, before):
+    if not before:
+        return ""
+    d = now - before
+    return f" ({'+' if d >= 0 else ''}{d} نسبت به بازه‌ی قبل)"
+
+
+def render_digest(data):
+    """گزارش فارسی ادمین؛ فقط عدد (بدون متن پیام و نام منبع)."""
+    h = int(data.get("hours") or 24)
+    cur, prev = data.get("cur") or {}, data.get("prev") or {}
+    total = sum(cur.values())
+    sent = cur.get("sent", 0)
+    dup = cur.get("duplicate", 0)
+    cap = data.get("cap") or {}
+    mem = data.get("mem") or {}
+    lines = [f"📊 گزارش ادمین ({h} ساعت اخیر)",
+             f"دریافت: {total} | منتشر: {sent} ({round(100 * sent / total) if total else 0}٪){_delta(sent, prev.get('sent', 0))}",
+             f"تکراری گرفته‌شده: {dup}{_delta(dup, prev.get('duplicate', 0))}"]
+    rej = sorted(((k, v) for k, v in cur.items() if k != "sent"), key=lambda kv: -kv[1])[:5]
+    if rej:
+        lines.append("دلیل‌های اصلیِ ردشدن: " + "، ".join(f"{_LABELS.get(k, k)} {v}" for k, v in rej))
+    d, d4 = int(cap.get("dropped") or 0), int(cap.get("dropped4") or 0)
+    if d:
+        lines.append(f"⚠️ به‌خاطر سقف ساعتی {d} پیام دور ریخته شد که {d4} تاشون اهمیت ۴ یا بالاتر داشتند.")
+        peaks = [f"{p['h']:02d}:00 UTC ({p['dropped']} حذف در برابر {p['sent']} ارسال)" for p in (data.get("peak") or []) if p.get("dropped")]
+        if peaks:
+            lines.append("ساعت‌های اوج: " + "، ".join(peaks))
+    else:
+        lines.append("✅ هیچ پیامی به‌خاطر سقف ساعتی از دست نرفت.")
+    lines.append(f"حافظه‌ی چندروزه: {mem.get('total', 0)} پیام ثبت‌شده در این بازه"
+                 + (f"، {mem.get('sent_no_emb')} ارسال‌شده بدون بردار" if mem.get("sent_no_emb") else ""))
+    return "\n".join(lines)
+
+
+def run_digest():
+    brain = from_env()
+    if not brain.enabled:
+        print("ADMIN_BRAIN و SUPABASE_INGEST_URL/KEY تنظیم نشده‌اند.", file=sys.stderr)
+        return 2
+    hours = _env_int("DIGEST_HOURS", 24, 1, 168)
+    data = brain.digest(hours)
+    if data is None:
+        print("گزارش ناموفق بود (Edge Function در دسترس نیست یا کلید نامعتبر است).", file=sys.stderr)
+        return 1
+    report = render_digest(data)
+    cur = data.get("cur") or {}
+    print(f"digest: hours={hours} received={sum(cur.values())} sent={cur.get('sent', 0)} dup={cur.get('duplicate', 0)}")   # لاگ عمومی: فقط چند عدد
+    chat = os.environ.get("BALE_ADMIN_CHAT", "").strip()
+    token = os.environ.get("BALE_BOT_TOKEN", "").strip()
+    if chat and token:
+        from bale_client import BaleClient
+        BaleClient(token).send_text(chat, report)
+        print("digest: report sent to admin chat")
+    else:
+        print("digest: BALE_ADMIN_CHAT/BALE_BOT_TOKEN not set; report not delivered")
+    return 0
+
+
+# ------------------------------------------------------------------ بازبینی (CLI): python admin_brain.py audit | digest
 def render_report(data, pairs, hours, min_sim):
     st = data.get("stats") or {}
     lines = [f"🧠 گزارش ادمین هوشمند ({hours} ساعت اخیر)",
@@ -316,4 +402,5 @@ def run_audit():
 
 
 if __name__ == "__main__":
-    sys.exit(run_audit() if (len(sys.argv) > 1 and sys.argv[1] == "audit") else 0)
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    sys.exit(run_audit() if cmd == "audit" else run_digest() if cmd == "digest" else 0)

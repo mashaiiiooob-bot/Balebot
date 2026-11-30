@@ -79,6 +79,10 @@ jobs:
           AI_LIMIT_GROQ: ${{ vars.AI_LIMIT_GROQ }}
           AI_LIMIT_CLOUDFLARE: ${{ vars.AI_LIMIT_CLOUDFLARE }}
           MAX_PER_HOUR: ${{ vars.MAX_PER_HOUR }}
+          DEFER_MODE: ${{ vars.DEFER_MODE }}
+          DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
+          DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
+          DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
           TEXT_ONLY_SOURCES: ${{ secrets.TEXT_ONLY_SOURCES }}
           PROMO_LOOP: ${{ secrets.PROMO_LOOP }}
           PROMO_TEXT: ${{ secrets.PROMO_TEXT }}

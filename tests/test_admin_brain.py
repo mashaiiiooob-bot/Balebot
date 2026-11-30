@@ -98,6 +98,11 @@ assert "vec" not in sent[1][0]
 s = Sess(R(500, {"ok": False})); b, clk = mk(s)
 b.remember("s", 1, "الف", {}, None, None, "sent"); assert b.flush_sync() is False and len(b.q) == 1
 clk.t += 60; s.rs = [R(400, {"ok": False})]; assert b.flush_sync() is True and not b.q and b.c["dropped_bad"] == 1
+# لینک‌ها پیش از ذخیره حذف می‌شوند؛ پیامِ فقط-لینک ثبت نمی‌شود
+b, _ = mk()
+b.remember("s", 1, "خبر مهم https://example.org/incidents/abc ادامه t.me/chan_x پایان www.site.ir/x", {}, None, None, "sent")
+b.remember("s", 2, "https://example.org/only-a-link", {}, None, None, "sent")
+assert len(b.q) == 1 and b.q[0]["text"] == "خبر مهم ادامه پایان", b.q[0]["text"]
 # سرریز صف
 b, _ = mk(cap=3)
 for i in range(5): b.remember("s", i, f"t{i}", {}, None, None, "sent")
@@ -115,6 +120,28 @@ pairs = [{"a_sig": sg("انفجار در اصفهان ۲ کشته داشت"), "b
 assert len(AB.filter_pairs(pairs, dcompare)) == 2
 rep = AB.render_report({"stats": {"total": 10, "sent": 4, "dup": 3, "no_emb": 1}}, [{"sim": .9, "a_text": "الف" * 3, "b_text": "ب" * 3}], 48, .86)
 assert "ادمین هوشمند" in rep and "الفالفالف" in rep
+
+# ---- گزارش روزانه: آدرس، قالب، و رفتار client
+os.environ.pop("DIGEST_URL", None)
+assert AB.digest_url("https://x/functions/v1/balebot-admin") == "https://x/functions/v1/balebot-digest" and AB.digest_url("https://custom/fn") == ""
+os.environ["DIGEST_URL"] = "https://d/fn"; assert AB.digest_url("anything") == "https://d/fn"; os.environ.pop("DIGEST_URL")
+DG = {"hours": 24, "cur": {"sent": 290, "duplicate": 89, "rate_cap": 48, "not_news": 312, "ad": 257, "dropword": 269, "no_text": 218, "low_importance": 254},
+      "prev": {"sent": 268, "duplicate": 138}, "cap": {"dropped": 48, "dropped4": 20, "sent": 298},
+      "peak": [{"h": 16, "dropped": 8, "sent": 18}, {"h": 3, "dropped": 0, "sent": 2}], "mem": {"total": 24, "sent": 14, "sent_no_emb": 2, "dup_linked": 0}}
+txt = AB.render_digest(DG)
+assert "منتشر: 290" in txt and "+22 نسبت به بازه‌ی قبل" in txt and "تکراری گرفته‌شده: 89" in txt and "-49 نسبت به بازه‌ی قبل" in txt
+_rl = [l for l in txt.split("\n") if l.startswith("دلیل‌های اصلیِ ردشدن")][0]
+assert "غیرخبری 312" in _rl and "کلمه‌ی ممنوعه 269" in _rl and "تبلیغ 257" in _rl and "کم‌اهمیت 254" in _rl and "بدون متن 218" in _rl
+assert "تکراری" not in _rl and "سقف ساعتی" not in _rl                                # فقط ۵ دلیل برتر؛ تکراری/سقف خط‌های جدا دارند
+assert "48 پیام دور ریخته شد که 20" in txt and "16:00 UTC (8 حذف در برابر 18 ارسال)" in txt and "03:00" not in txt   # ساعت بدون حذف نمایش داده نمی‌شود
+assert "2 ارسال‌شده بدون بردار" in txt and "http" not in txt                        # فقط عدد؛ هیچ لینک/متنی
+assert "✅ هیچ پیامی" in AB.render_digest({**DG, "cap": {"dropped": 0, "dropped4": 0, "sent": 5}, "peak": []})
+assert "دریافت: 0" in AB.render_digest({"hours": 6, "cur": {}, "prev": {}, "cap": {}, "peak": [], "mem": {}})     # بازه‌ی خالی خطا نمی‌دهد
+s = Sess(R(200, {"ok": True, **DG})); b, _ = mk(s)
+got = b.digest(24); assert got and got["cur"]["sent"] == 290
+assert s.calls[0][0].endswith("/balebot-digest") and s.calls[0][1] == {"kind": "digest", "hours": 24} and b.url.endswith("/balebot-admin")   # URL اصلی برمی‌گردد
+b, _ = mk(Sess(R(500, {"ok": False}))); assert b.digest(24) is None
+b = AB.Brain("https://custom/fn", "K" * 40, session=Sess(), clock=Clock()); assert b.digest(24) is None             # آدرس قابل‌اشتقاق نیست
 
 # ================= یکپارچگی با poll.apply_semantic =================
 import poll
@@ -174,7 +201,10 @@ class Rec(AB.NullBrain):
     def remember(self, *a, **k): self.rows.append((a, k))
 class M: id = 5
 poll.BRAIN = rec = Rec(); poll.SEM.update({"vec": VEC, "top": (0.97, 99), "emb": FakeEmb()}); poll.GATE_IMP["v"] = 3
-poll.brain_remember("key" * 5, M(), "متن", SIG, "rejected", "ad"); assert not rec.rows
+# همه‌ی پیام‌ها ثبت می‌شوند؛ ولی ردِ زودهنگام بردار/امتیاز/اهمیتِ بازمانده‌ی پیام قبلی را نمی‌گیرد
+poll.brain_remember("key" * 5, M(), "متن", SIG, "rejected", "ad")
+a, k = rec.rows.pop(); assert a[6] == "rejected" and a[7] == "ad" and a[4] is None and a[5] is None and k["score"] is None and k["importance"] is None and k["dup_of"] is None
+poll.brain_remember("key" * 5, M(), "   ", SIG, "rejected", "no_text"); assert not rec.rows      # متن خالی ثبت نمی‌شود
 poll.brain_remember("key" * 5, M(), "متن", SIG, "rejected", "duplicate")
 a, k = rec.rows[0]; assert a[1] == 5 and a[6] == "rejected" and k["dup_of"] == 99 and k["score"] == 0.97 and k["importance"] == 3 and a[4] == VEC and a[5] == "m1"
 poll.brain_remember("key" * 5, M(), "متن", SIG, "sent", None); assert rec.rows[1][1]["dup_of"] is None

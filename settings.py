@@ -37,6 +37,10 @@ PROMO_TEXT = _get("PROMO_TEXT", "آیدی ما در تلگرام : @Bale_Dr")
 PROMO_INTERVAL = max(20, int(_get("PROMO_INTERVAL", "60")))      # فاصله‌ی ارسال‌ها (حداقل ۲۰ ثانیه)
 PROMO_VISIBLE = max(1, int(_get("PROMO_VISIBLE", "50")))         # مدت ماندن پیام قبل از حذف
 MAX_PER_HOUR = int(_get("MAX_PER_HOUR", "20"))   # سقف نرم ساعتی: بالاتر از آن فقط اهمیت ۵؛ دو برابر آن هیچ (۰ = خاموش)
+DEFER_MODE = _get("DEFER_MODE", "off").lower()           # on = پیام مهمِ ردشده به‌خاطر سقف ساعتی حذف نمی‌شود؛ در صف می‌ماند تا ظرفیت آزاد شود
+DEFER_MIN_IMP = int(_get("DEFER_MIN_IMP", "4"))           # فقط اهمیت ≥ این مقدار در صف می‌ماند
+DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی ماندن در صف (دقیقه)؛ بعد از آن خبر کهنه است
+DEFER_MAX_QUEUE = int(_get("DEFER_MAX_QUEUE", "25"))      # گنجایش صف؛ سرریز = حذف کم‌اهمیت‌ترین
 MIN_IMPORTANCE = int(_get("MIN_IMPORTANCE", "4"))   # ۱ تا ۵؛ پیام کم‌اهمیت‌تر از این ارسال نمی‌شود (۰ = خاموش)
 DEDUPE_ENGINE = _get("DEDUPE_ENGINE", "v2").lower()   # v2 = وزن IDF + لنگر مکان/عدد؛ v1 = روش قبلی
 AUDIT_PER_DAY = int(_get("AUDIT_PER_DAY", "40"))   # تعداد نمونه‌ی پیام‌های ردشده‌ی قوانین که هوش مصنوعی برای ممیزی می‌خواند

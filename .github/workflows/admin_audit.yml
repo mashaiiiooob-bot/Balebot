@@ -33,3 +33,14 @@ jobs:
           BALE_BOT_TOKEN: ${{ secrets.BALE_BOT_TOKEN }}
           BALE_ADMIN_CHAT: ${{ secrets.BALE_ADMIN_CHAT }}
         run: python admin_brain.py audit
+      - name: Daily admin digest
+        env:
+          ADMIN_BRAIN: shadow
+          ADMIN_BRAIN_URL: ${{ secrets.ADMIN_BRAIN_URL }}
+          SUPABASE_INGEST_URL: ${{ secrets.SUPABASE_INGEST_URL }}
+          SUPABASE_INGEST_KEY: ${{ secrets.SUPABASE_INGEST_KEY }}
+          DIGEST_URL: ${{ secrets.DIGEST_URL }}
+          DIGEST_HOURS: ${{ vars.DIGEST_HOURS }}
+          BALE_BOT_TOKEN: ${{ secrets.BALE_BOT_TOKEN }}
+          BALE_ADMIN_CHAT: ${{ secrets.BALE_ADMIN_CHAT }}
+        run: python admin_brain.py digest
