@@ -62,6 +62,10 @@ class Embedder:
         return [e["values"] for e in embs]
 
     def _pick_gem_model(self):
+        pinned = os.environ.get("GEMINI_EMBED_MODEL", "").strip()
+        if pinned:                  # مدل قفل‌شده: با انتشار مدل تازه‌ی Google بی‌صدا عوض نمی‌شود (بردار مدل‌ها قابل‌مقایسه نیست)
+            self._gem_model = pinned
+            return
         try:
             r = requests.get(f"{GL}/models?pageSize=200", headers={"x-goog-api-key": self.gem_key}, timeout=20)
             names = [m["name"].split("/")[-1] for m in r.json().get("models", [])
@@ -70,23 +74,39 @@ class Embedder:
         except Exception:
             self._gem_model = "gemini-embedding-001"
 
-    def init(self):
-        errors = []
-        if self.cf_token and self.cf_acct:
+    def _try(self, name):
+        """None = موفق (provider ست شد)؛ "" = کلید نیست (رد شد)؛ وگرنه متن خطا."""
+        if name == "cloudflare":
+            if not (self.cf_token and self.cf_acct):
+                return ""
             try:
                 v = self._cf(["آزمایش"])
                 self.provider, self.model, self.dims, self.probe = "cloudflare", CF_MODEL, len(v[0]), "ok"
-                return
+                return None
             except Exception as exc:
-                errors.append(str(exc)[:20] if str(exc).startswith("cf_") else type(exc).__name__)
-        if self.gem_key:
-            self._pick_gem_model()
-            try:
-                v = self._gem(["آزمایش"])
-                self.provider, self.model, self.dims, self.probe = "gemini", self._gem_model, len(v[0]), "ok"
+                return str(exc)[:20] if str(exc).startswith("cf_") else type(exc).__name__
+        if not self.gem_key:
+            return ""
+        self._pick_gem_model()
+        try:
+            v = self._gem(["آزمایش"])
+            self.provider, self.model, self.dims, self.probe = "gemini", self._gem_model, len(v[0]), "ok"
+            return None
+        except Exception as exc:
+            return str(exc)[:20] if str(exc).startswith("gem_") else type(exc).__name__
+
+    def init(self):
+        """ارائه‌دهنده‌ی Embedding. EMBED_PREFER=cloudflare (پیش‌فرض) | gemini تعیین می‌کند کدام اول امتحان شود؛ دیگری پشتیبان است.
+        هر جابه‌جاییِ مدل حافظه‌ی چندروزه را تکه‌تکه می‌کند (بردار مدل‌ها قابل‌مقایسه نیست)؛ پس مدلِ پایدارتر را ترجیح بدهید."""
+        prefer = os.environ.get("EMBED_PREFER", "").strip().lower()
+        order = ("gemini", "cloudflare") if prefer == "gemini" else ("cloudflare", "gemini")
+        errors = []
+        for name in order:
+            err = self._try(name)
+            if err is None:
                 return
-            except Exception as exc:
-                errors.append(str(exc)[:20] if str(exc).startswith("gem_") else type(exc).__name__)
+            if err:
+                errors.append(err)
         self.probe = ",".join(errors) or "no_keys"
 
     def embed(self, texts):
@@ -144,6 +164,17 @@ class Calibrator:
 
     def total(self):
         return sum(sum(v) for v in self.b.values())
+
+
+def calibration_for(model, legacy, by_model):
+    """آستانه‌های شباهت به توزیع «همان مدل» وابسته‌اند (BGE-M3 و Gemini توزیع cosine متفاوتی دارند)؛ پس کالیبراسیون برای هر مدل جداست.
+    مهاجرت: اگر هنوز هیچ کالیبراسیونِ مدل‌به‌مدل ذخیره نشده، داده‌ی قالب قدیمی به اولین مدلی که بالا بیاید می‌رسد (رفتار فعلی حفظ شود)."""
+    by_model = by_model or {}
+    if model and model in by_model:
+        return Calibrator(by_model[model])
+    if not by_model and legacy:
+        return Calibrator(legacy)
+    return Calibrator()
 
 
 class Memory:

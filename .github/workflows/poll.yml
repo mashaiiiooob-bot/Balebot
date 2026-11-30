@@ -101,6 +101,8 @@ jobs:
           TG_STATS_CHANNEL: ${{ vars.TG_STATS_CHANNEL }}
           SUPABASE_INGEST_URL: ${{ secrets.SUPABASE_INGEST_URL }}
           SUPABASE_INGEST_KEY: ${{ secrets.SUPABASE_INGEST_KEY }}
+          EMBED_PREFER: ${{ vars.EMBED_PREFER }}
+          GEMINI_EMBED_MODEL: ${{ vars.GEMINI_EMBED_MODEL }}
           ADMIN_BRAIN: ${{ vars.ADMIN_BRAIN }}
           ADMIN_BRAIN_URL: ${{ secrets.ADMIN_BRAIN_URL }}
           BRAIN_HOURS: ${{ vars.BRAIN_HOURS }}
