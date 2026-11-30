@@ -83,6 +83,10 @@ jobs:
           DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
           DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
           DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
+          STORY_MODE: ${{ vars.STORY_MODE }}
+          STORY_SIM: ${{ vars.STORY_SIM }}
+          STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
+          STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
           TEXT_ONLY_SOURCES: ${{ secrets.TEXT_ONLY_SOURCES }}
           PROMO_LOOP: ${{ secrets.PROMO_LOOP }}
           PROMO_TEXT: ${{ secrets.PROMO_TEXT }}
