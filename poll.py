@@ -530,6 +530,18 @@ STATS_BASE = {}      # آمار جمع‌شده‌ی اجراهای قبلی (ا
 SINCE = {"t": 0}
 
 
+CAL_STORE = {"legacy": None, "all": {}}     # کالیبراسیونِ ذخیره‌شده: قالب قدیمی + مدل‌به‌مدل
+
+
+def cal_snapshot():
+    """کالیبراسیون همه‌ی مدل‌ها برای ذخیره؛ مدلِ فعلی با داده‌ی زنده، بقیه همان‌طور که بارگذاری شدند."""
+    allc = dict(CAL_STORE["all"])
+    model = getattr(SEM["emb"], "model", None)
+    if model:
+        allc[model] = SEM["cal"].b
+    return allc
+
+
 def restore_metrics(state):
     """آمار مقایسه بین اجراها (هر ~۵٫۵ ساعت) حفظ می‌شود: BENCH، توافق‌ها، تأخیرها و شمارنده‌ی سرویس‌ها."""
     m = state.data.get("metrics") or {}
@@ -542,6 +554,7 @@ def restore_metrics(state):
     SENT_TS.extend(m.get("sent_ts") or [])
     SINCE["t"] = m.get("since") or time.time()
     SEM["cal"] = semantic.Calibrator(m.get("sem_cal"))
+    CAL_STORE["legacy"], CAL_STORE["all"] = m.get("sem_cal"), {k: v for k, v in (m.get("sem_cal_by_model") or {}).items() if isinstance(v, dict)}
     if AIC:
         for p in AIC.providers + AIC.failed:
             rec = (m.get("prov") or {}).get(p.name)
@@ -556,7 +569,7 @@ def snapshot_metrics(state):
         if isinstance(v, int):
             tot[k] = tot.get(k, 0) + v
     state.data["metrics"] = {
-        "since": SINCE["t"] or time.time(), "sem_cal": SEM["cal"].b, "sent_ts": [round(t) for t in list(SENT_TS)[-200:]], "bench": BENCH, "pair": BENCH_PAIR, "e2e": list(LAT_E2E)[-300:], "stats": tot,
+        "since": SINCE["t"] or time.time(), "sem_cal": SEM["cal"].b, "sem_cal_by_model": cal_snapshot(), "sent_ts": [round(t) for t in list(SENT_TS)[-200:]], "bench": BENCH, "pair": BENCH_PAIR, "e2e": list(LAT_E2E)[-300:], "stats": tot,
         "prov": {p.name: {"calls": p.calls, "ok": p.okc, "err": p.errc, "lat": [round(x) for x in list(p.lat)[-100:]]}
                  for p in ((AIC.providers + AIC.failed) if AIC else [])},
     }
@@ -912,7 +925,7 @@ async def run():
             emb = semantic.Embedder()
             await asyncio.to_thread(emb.init)
             SEM["emb"] = emb
-            SEM["cal"] = semantic.Calibrator((state.data.get("metrics") or {}).get("sem_cal"))
+            SEM["cal"] = semantic.calibration_for(emb.model, CAL_STORE["legacy"], CAL_STORE["all"])
             if emb.provider and tg_lane:
                 asyncio.create_task(sem_backfill(client, tg_lane.chat))
         BASE_STATUS["bale_diag"] = await asyncio.to_thread(bale_diag, bale, settings.BALE_DESTINATION)
