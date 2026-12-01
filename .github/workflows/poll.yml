@@ -87,6 +87,7 @@ jobs:
           STORY_SIM: ${{ vars.STORY_SIM }}
           STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
           STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
+          TAIL_PATTERNS: ${{ secrets.TAIL_PATTERNS }}
           TEXT_ONLY_SOURCES: ${{ secrets.TEXT_ONLY_SOURCES }}
           PROMO_LOOP: ${{ secrets.PROMO_LOOP }}
           PROMO_TEXT: ${{ secrets.PROMO_TEXT }}

@@ -37,6 +37,7 @@ PROMO_TEXT = _get("PROMO_TEXT", "آیدی ما در تلگرام : @Bale_Dr")
 PROMO_INTERVAL = max(20, int(_get("PROMO_INTERVAL", "60")))      # فاصله‌ی ارسال‌ها (حداقل ۲۰ ثانیه)
 PROMO_VISIBLE = max(1, int(_get("PROMO_VISIBLE", "50")))         # مدت ماندن پیام قبل از حذف
 MAX_PER_HOUR = int(_get("MAX_PER_HOUR", "20"))   # سقف نرم ساعتی: بالاتر از آن فقط اهمیت ۵؛ دو برابر آن هیچ (۰ = خاموش)
+TAIL_PATTERNS = [l.strip() for l in _get("TAIL_PATTERNS", "").splitlines() if l.strip()]   # regexهای اضافه برای خط‌های تبلیغاتیِ انتهایی (هر خط یکی)
 STORY_MODE = _get("STORY_MODE", "off").lower()            # off | shadow | on: جلوگیری از تکرارِ «ماجرا» (ادامه‌ی بی‌اطلاعاتِ همان خبر)
 if STORY_MODE not in ("off", "shadow", "on"):
     STORY_MODE = "off"
