@@ -121,6 +121,60 @@ def clean_message(text, entities=None, names=(), blocklist=()):
     return clean_text("\n".join(lines), names, blocklist)
 
 
+# ---------------------------------------------------------------- خطِ تبلیغاتیِ انتهایی
+# منبع‌ها زیر پیام یک خطِ تبلیغ/طعمه‌ی تعامل می‌چسبانند («اولین چنلی که خبر ... رو میذاره❤️👇»، «عضو کانال ما شوید 👇»)، یا بعد از حذف نامِ کانال
+# فقط برچسبِ یتیم می‌ماند («🚨کانال 🚨»). فقط «خط‌های آخر» بررسی می‌شوند و الگوها عمداً تنگ‌اند تا خبرِ واقعی (مثل «کانال سوئز بسته شد 👇») حذف نشود.
+_POINTER = "👇👆⬇⬆⤵⤴☝"
+_PROMO_TAIL = [
+    re.compile(r"^[\W_]*(?:کانال|چنل|channel)[\W_]*$", re.I),                                   # فقط «کانال» + نماد (بقایای نامِ حذف‌شده)
+    re.compile(r"اولین\s+(?:کانال|چنل|پیج|صفحه)ی?\s+که", re.I),                                # طعمه‌ی «اولین کانال/چنلی که ... بذاره»
+    # فراخوانِ پیوستن با اشاره‌گر: فقط «عبارتِ دعوت» (فعل امری/دعوت)، نه خودِ واژه‌ی «عضو/دنبال» که در خبر واقعی هم هست
+    re.compile(rf"(?=.*[{_POINTER}])(?=.*(?:"
+               r"عضو\s+(?:شو|شوید|بشید|بشین|شید)|عضو\s+(?:کانال|چنل|صفحه|پیج|ما)\s*(?:ما|شو|شوید|بشید)?\b|عضویت\s+در\s+(?:کانال|چنل)|"
+               r"(?:لایک|فالو|دنبال|شیر|فوروارد)\s*(?:و|،)\s*(?:لایک|فالو|دنبال|شیر|فوروارد|کامنت)|"
+               r"(?:لایک|فالو|جوین|دنبال)\s+(?:کنید|کن|کنین|بزنید|بزن)|فالو\s+کردن\s+(?:کانال|پیج|صفحه)|"
+               r"join\s+(?:us|now|our)|subscribe|follow\s+(?:us|for)"
+               r"))", re.I),
+]
+_TAIL_MAX_LINES = 4
+_extra_cache = {"src": None, "pats": []}
+
+
+def _extra_tail_patterns():
+    """الگوهای اضافه‌ی کاربر (Secret/Variable با نام TAIL_PATTERNS؛ هر خط یک regex). نامعتبر نادیده گرفته می‌شود."""
+    try:
+        import settings
+        src = tuple(getattr(settings, "TAIL_PATTERNS", ()) or ())
+    except Exception:                                   # noqa: BLE001
+        src = ()
+    if _extra_cache["src"] != src:
+        pats = []
+        for p in src:
+            try:
+                pats.append(re.compile(p, re.I))
+            except re.error:
+                pass
+        _extra_cache.update(src=src, pats=pats)
+    return _extra_cache["pats"]
+
+
+def strip_promo_tail(text):
+    """خط‌های تبلیغاتیِ انتهایی را حذف می‌کند؛ اگر کل پیام همین باشد، رشته‌ی خالی برمی‌گردد (پیام «تهی‌شده» رد می‌شود)."""
+    lines = (text or "").split("\n")
+    pats = _PROMO_TAIL + _extra_tail_patterns()
+    removed = 0
+    while lines and removed < _TAIL_MAX_LINES:
+        last = lines[-1].strip()
+        if not last:
+            lines.pop()
+            continue
+        if not any(p.search(_norm(last)) for p in pats):
+            break
+        lines.pop()
+        removed += 1
+    return "\n".join(lines).strip()
+
+
 def clean_text(text, names=(), blocklist=()):
     terms = build_terms(names, blocklist)
     rtl_message = bool(RTL_RE.search(text or ""))
@@ -153,4 +207,4 @@ def clean_text(text, names=(), blocklist=()):
         lines.append(new)
     out = "\n".join(lines)
     out = re.sub(r"\n{3,}", "\n\n", out)
-    return out.strip()
+    return strip_promo_tail(out.strip())

@@ -1,0 +1,78 @@
+import asyncio, os, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+import cleaner, settings
+from cleaner import clean_message, clean_text, strip_promo_tail
+
+BAIT = "اولین چنلی که خبر تعطیلی رو میذاره❤️👇"
+cm = lambda t: clean_message(t, None, [], [])
+
+# ---- نمونه‌های واقعیِ تولید (پیام‌هایی که ارسال شدند)
+assert cm("بقیه تا آخر هفته تعطیلن و میخوابن 💤\n\n" + BAIT) == "بقیه تا آخر هفته تعطیلن و میخوابن 💤"
+assert cm('استاندار زنجان با ماشین زده به نماینده مبارکه\n\n"🚨کانال 🚨') == "استاندار زنجان با ماشین زده به نماینده مبارکه"
+assert cm("🔹 تاکنون تصمیمی برای تعطیلی دانشگاه‌ها اعلام نشده است.\n\n" + BAIT).endswith("اعلام نشده است.")
+# ---- چند خطِ تبلیغاتی پشت‌سرهم؛ فقط انتها
+assert cm("خبر اصلی\n\n🚨کانال 🚨\n" + BAIT) == "خبر اصلی"
+# ---- کل پیام فقط تبلیغ: خالی (در poll به «emptied_by_cleaner» رد می‌شود)
+assert cm(BAIT) == "" and cm("🚨کانال 🚨") == "" and cm("🚨کانال 🚨\n" + BAIT) == ""
+# ---- خبر واقعی هرگز حذف نمی‌شود (جدولِ مرزی؛ خطای اولیه‌ی الگوی «عضو/دنبال + اشاره‌گر» که خبر واقعی را حذف می‌کرد همین‌جا گرفته می‌شود)
+KEEP = ["🔴 فوری: کانال سوئز بسته شد 👇", "وای نت: کانال ۱۲ گزارش داد که نتانیاهو ...", "کانال دیپلماتیک ایران و عمان فعال شد",
+        "شبکه‌ی تلویزیونی چنل ۴ بریتانیا گزارش داد", "اولین کانال گفت‌وگوی مستقیم میان دو کشور برقرار شد",
+        "مسیر عضو شدن ایران در سازمان همکاری شانگهای 👇", "ایران عضو دائم شانگهای شد 👇", "عضو دائم شورای امنیت شدن ایران 👇",
+        "نتانیاهو: دنبال جنگ نیستیم 👇", "جزئیات بیشتر را از دنبال کردن این لینک ببینید 👇", "او فالو کردن این صفحه را توصیه کرد 👇",
+        "گزارش کامل 👇", "ایران به بریکس پیوست 👇"]
+for real in KEEP:
+    assert cm("متن خبر\n" + real) == "متن خبر\n" + real, real
+STRIP = ["عضو شوید 👇", "عضو کانال شوید👇", "عضو کانال ما شوید 👇", "لایک و فالو کنید 👆", "لایک کنید 👇", "Join us 👇", "Subscribe 👇",
+         "عضویت در کانال 👇", "برای دریافت اخبار عضو شوید 👇", BAIT, "🚨کانال 🚨", '"🚨کانال 🚨']
+for promo in STRIP:
+    assert cm("متن خبر\n" + promo) == "متن خبر", promo
+# ---- فقط «خط‌های آخر»؛ خطِ تبلیغاتی وسط یا اول متن دست نمی‌خورد
+assert BAIT in cm(BAIT + "\nمتن خبر مهم"), "promo line at the top must stay (only tail is stripped)"
+assert BAIT in cm("الف\n" + BAIT + "\nخبر پایانی که ربطی ندارد"), "middle line must stay"
+# ---- سقف ۴ خط (محافظ در برابر حذف بی‌پایان)
+assert cm("خبر\n" + "\n".join(["🚨کانال 🚨"] * 6)).count("کانال") == 2
+# ---- ي/ك عربی نرمال می‌شود
+assert cm("خبر\nاولین چنلي که خبر تعطیلي رو میذاره👇") == "خبر"
+# ---- فراخوان با اشاره‌گر
+assert cm("خبر\nعضو کانال ما شوید 👇") == "خبر" and cm("خبر\nلایک و فالو کنید 👆") == "خبر" and cm("خبر\nJoin us 👇") == "خبر"
+assert cm("خبر\nعضو کانال ما شوید") == "خبر\nعضو کانال ما شوید"                      # بدون اشاره‌گر: دست نمی‌خورد (الگوی تنگ)
+# ---- clean_text مستقیم هم همین را اعمال می‌کند (مثلاً dup_audit)
+assert clean_text("خبر\n" + BAIT) == "خبر"
+assert strip_promo_tail("") == "" and strip_promo_tail(None) == ""
+
+# ---- الگوهای اضافه‌ی کاربر (TAIL_PATTERNS)
+orig = list(settings.TAIL_PATTERNS)
+settings.TAIL_PATTERNS[:] = [r"^کانال\s+اختصاصی", r"([unclosed"]                        # یکی معتبر، یکی نامعتبر
+assert cm("خبر\nکانال اختصاصی ما: @x") == "خبر"
+assert cm("خبر\nکانال اختصاصی ما") == "خبر" and cm("خبر") == "خبر"                       # regex نامعتبر نمی‌ترکاند
+settings.TAIL_PATTERNS[:] = orig
+assert cm("خبر\nکانال اختصاصی ما") == "خبر\nکانال اختصاصی ما"                           # برگشت: دیگر حذف نمی‌شود
+
+# ---- مسیر کامل poll: پیام با دُم تبلیغاتی ارسال می‌شود ولی بدون دُم؛ و پیامِ فقط-تبلیغ رد می‌شود
+import poll
+from state import State
+class Msg:
+    def __init__(s, i, t): s.id = i; s.message = t; s.media = None; s.file = None
+class Ent: id = 99; title = "Chan"; username = "c"
+class FC:
+    def __init__(s, m): s.m = m
+    async def get_messages(s, e, limit=1): return sorted(s.m, key=lambda x: -x.id)[:limit]
+    def iter_messages(s, e, min_id=0, reverse=True, limit=100):
+        async def g():
+            for x in sorted(s.m, key=lambda x: x.id):
+                if x.id > min_id: yield x
+        return g()
+class FB:
+    def __init__(s): s.sent = []
+    def send_text(s, c, t): s.sent.append(t)
+_S = (poll.AIC, dict(poll.ANALYST), dict(poll.SEM), dict(poll.STATS), settings.MAX_PER_HOUR); poll.AIC = None; poll.SEM["mode"] = "off"; settings.MAX_PER_HOUR = 0
+st = State(tempfile.mkdtemp() + "/s.json"); b = FB(); msgs = [Msg(1, "قدیمی")]; c = FC(msgs)
+run = lambda: asyncio.run(poll.process_source(c, b, st, Ent(), tempfile.mkdtemp()))
+run(); before = poll.STATS["emptied_by_cleaner"]
+msgs.append(Msg(2, "فوری: مدارس استان خوزستان فردا غیرحضوری شد\n\n" + BAIT)); run()
+msgs.append(Msg(3, BAIT)); run()
+assert len(b.sent) == 1 and "خوزستان" in b.sent[0] and "چنلی" not in b.sent[0] and "👇" not in b.sent[0], b.sent
+assert poll.STATS["emptied_by_cleaner"] == before + 1                                                          # پیامِ فقط-تبلیغ: تهی‌شده و رد
+poll.AIC, an_, sem_, st_, settings.MAX_PER_HOUR = _S
+for d, v in ((poll.ANALYST, an_), (poll.SEM, sem_), (poll.STATS, st_)): d.clear(); d.update(v)
+print("cleaner tail tests ok")
