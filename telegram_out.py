@@ -26,10 +26,29 @@ _METHOD = {"photo": ("sendPhoto", "photo"), "video": ("sendVideo", "video"),
            "audio": ("sendAudio", "audio"), "document": ("sendDocument", "document")}
 
 
+# دسته‌بندیِ علتِ خطا بدون نگه‌داشتن متنِ خامِ توضیحِ تلگرام (لاگ/وضعیت عمومی است)
+def error_kind(status, desc):
+    d = (desc or "").lower()
+    if status == 413 or "too big" in d or "too large" in d or "entity too" in d:
+        return "too_large"
+    if any(w in d for w in ("chat not found", "bot was kicked", "bot is not a member", "not enough rights", "have no rights", "chat_write_forbidden")):
+        return "chat"                       # خطای کلیِ مقصد/دسترسی: به یک پیامِ خاص مربوط نیست
+    if "parse entities" in d:
+        return "parse"
+    if any(w in d for w in ("photo_invalid", "wrong file", "wrong type", "failed to get http url", "image_process", "file must be", "unsupported", "invalid file", "wrong remote file", "dimensions", "video_file")):
+        return "media_invalid"
+    return "other"
+
+
+def is_item_error(err):
+    """خطای دائمیِ «همین پیام» (تکرارش بی‌فایده است): ۴۰۰/۴۱۳ که کلیِ مقصد/دسترسی نباشد."""
+    return getattr(err, "status", None) in (400, 413) and getattr(err, "kind", "") != "chat"
+
+
 class TgError(RuntimeError):
-    def __init__(self, message, status=None, retry_after=0):
+    def __init__(self, message, status=None, retry_after=0, kind=""):
         super().__init__(message)
-        self.status, self.retry_after = status, retry_after
+        self.status, self.retry_after, self.kind = status, retry_after, kind
 
 
 class TelegramBot:
@@ -58,7 +77,8 @@ class TelegramBot:
             ra = max(0, int(params.get("retry_after", 0)))
         except (TypeError, ValueError):
             ra = 0
-        raise TgError(f"Telegram HTTP {r.status_code} on {method}", status=r.status_code, retry_after=ra)
+        kind = error_kind(r.status_code, body.get("description") if isinstance(body, dict) else "")
+        raise TgError(f"Telegram HTTP {r.status_code} on {method}", status=r.status_code, retry_after=ra, kind=kind)
 
     def send_text(self, chat, text):
         res = None
@@ -112,6 +132,8 @@ class TelegramLane:
         self.counters = collections.Counter()
         self.last_error = None
         self.last_ok = None
+        self.counters_by_error = {}
+        self.last_failure = None
 
     @classmethod
     def from_env(cls, state):
@@ -237,10 +259,27 @@ class TelegramLane:
                 self.last_ok, self.last_error = self.clock(), None
             else:
                 item["attempts"] += 1
-                delay = max(err.retry_after, min(300, 5 * 2 ** (item["attempts"] - 1)))
-                item["next"] = self.clock() + delay
                 self.counters["failed_attempts"] += 1
                 self.last_error = f"http_{err.status}" if err.status else "network"
+                self._note_failure(err)
+                if is_item_error(err):
+                    # خطای دائمیِ «همین پیام» (مثلاً رسانه‌ای که تلگرام نمی‌پذیرد): تکرارش بی‌فایده است و سرِ صف بقیه را ساعت‌ها نگه می‌داشت
+                    if item["type"] == "media" and item.get("caption"):
+                        self._cleanup(item)
+                        item.update(type="text", text=item["caption"], path=None, attempts=0, next=0.0)     # خبر از دست نرود: کپشن به‌صورت متن
+                        self.counters["media_to_text"] += 1
+                    else:
+                        self._finish(item)
+                        self.counters["dropped_permanent"] += 1
+                    continue
+                delay = max(err.retry_after, min(300, 5 * 2 ** (item["attempts"] - 1)))
+                item["next"] = self.clock() + delay
+
+    def _note_failure(self, err):
+        key = f"{err.status or 'net'}:{getattr(err, 'kind', '') or '-'}"
+        errs = self.counters_by_error
+        errs[key] = errs.get(key, 0) + 1
+        self.last_failure = {"status": err.status, "kind": getattr(err, "kind", "") or None, "utc": time.strftime("%Y-%m-%d %H:%M", time.gmtime(self.clock()))}
 
     def stop(self):
         self._stop = True
@@ -256,6 +295,8 @@ class TelegramLane:
         return {"enabled": True, "queued": queued, "sent": self.counters["sent"], "failed_attempts": self.counters["failed_attempts"],
                 "dropped_age": self.counters["dropped_age"], "dropped_overflow": self.counters["dropped_overflow"],
                 "skipped_duplicate": self.counters["skipped_duplicate"], "last_error": self.last_error,
+                "dropped_permanent": self.counters["dropped_permanent"], "media_to_text": self.counters["media_to_text"],
+                "errors": dict(sorted(self.counters_by_error.items(), key=lambda kv: -kv[1])[:8]), "last_failure": self.last_failure,
                 "last_ok_utc": time.strftime("%Y-%m-%d %H:%M", time.gmtime(self.last_ok)) if self.last_ok else None}
 
 
