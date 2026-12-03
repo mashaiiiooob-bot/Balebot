@@ -36,6 +36,7 @@ from state import State
 from telegram_out import FanoutBale, TelegramLane
 import tg_panel
 import supa_sink
+import tail_learn
 import admin_brain
 import dup_manager # [dup_manager]
 
@@ -810,6 +811,9 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         raw = msg.message or ""
         STORY_META.update(n=0, fu="", of=0)
         text = clean_message(raw, getattr(msg, "entities", None), names, settings.BLOCKLIST)
+        text, _tails = tail_learn.process(state, key, text)           # امضای تکراریِ همین منبع (یادگیری خودکار؛ فقط هش در state)
+        if _tails:
+            STATS["tail_learned_strip"] = STATS.get("tail_learned_strip", 0) + _tails
         STATS["seen"] += 1
         too_old = (getattr(msg, "date", None) is not None and settings.MAX_AGE_HOURS > 0 and
                    (datetime.now(timezone.utc) - msg.date).total_seconds() > settings.MAX_AGE_HOURS * 3600)
@@ -1152,6 +1156,7 @@ async def run():
             totals = snapshot_metrics(state)
             if tg_lane:
                 BASE_STATUS["tg"] = tg_lane.status()
+            BASE_STATUS["tail_learn"] = tail_learn.stats(state)
             if panel:
                 BASE_STATUS["panel"] = panel.status()
             if BRAIN.enabled:

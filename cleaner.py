@@ -2,6 +2,8 @@
 import re
 
 URL_RE = re.compile(r"tg://\S+|(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me|telegram\.dog)/\S*", re.I)
+# هر لینکی (نه فقط تلگرام): لینکِ سایتِ خودِ منبع هویتِ منبع را لو می‌دهد. لینکِ بدون http هم با دامنه‌های رایج گرفته می‌شود (عدد اعشاری مثل 3.5 نه).
+ANY_URL_RE = re.compile(r"(?:https?://|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|org|net|ir|io|co|me|info|app|ly|tv|news|xyz|site|online|link)\b(?:/\S*)?", re.I)
 MENTION_RE = re.compile(r"(?<![\w.])@[A-Za-z]\w{3,}")
 TG_URL_RE = re.compile(r"tg://|(?:^|//|\.)(?:t\.me|telegram\.me|telegram\.dog)/", re.I)
 
@@ -136,6 +138,13 @@ _PROMO_TAIL = [
                r"join\s+(?:us|now|our)|subscribe|follow\s+(?:us|for)"
                r"))", re.I),
 ]
+_PROMO_TAIL += [
+    re.compile(r"^\[[^\]]{0,100}(?:تأخیر|تاخیر|از طریق|via)[^\]]{0,100}\]$", re.I),                  # «[پست با تأخیر از طریق ... ]» (یادداشتِ سرویسِ بازنشر)
+    re.compile(r"^.{0,60}خبردار\s*کن.{0,30}$"),                                                   # «💊دوستاتو خبردار کن» (طعمه‌ی اشتراک‌گذاری)
+    re.compile(r"^[\W_]*کانال\s+(?:رسمی|اختصاصی|اصلی|ما)\b.{0,60}$"),                              # «🔗 کانال رسمی ...:👇»
+    re.compile(r"(?:🤖|📥).{0,60}(?:downloader|دانلودر)|media\s*downloader", re.I),                  # تبلیغ رباتِ دانلودر
+    re.compile(r"^.{1,60}[:：][\W_]*$"),                                                          # برچسبِ بی‌لینک («📌 کانال ...:» که لینکش حذف شد): خطِ آخرِ خبر هرگز با «:» تمام نمی‌شود
+]
 _TAIL_MAX_LINES = 4
 _extra_cache = {"src": None, "pats": []}
 
@@ -175,12 +184,23 @@ def strip_promo_tail(text):
     return "\n".join(lines).strip()
 
 
+def _strip_all_urls():
+    """STRIP_URLS (پیش‌فرض روشن): حذفِ همه‌ی لینک‌ها. «0/off/false/no» خاموش می‌کند."""
+    try:
+        import settings
+        return bool(getattr(settings, "STRIP_URLS", True))
+    except Exception:                                   # noqa: BLE001
+        return True
+
+
 def clean_text(text, names=(), blocklist=()):
     terms = build_terms(names, blocklist)
     rtl_message = bool(RTL_RE.search(text or ""))
     lines = []
     for line in (text or "").splitlines():
         new = URL_RE.sub("", line)
+        if _strip_all_urls():
+            new = ANY_URL_RE.sub("", new)
         new = MENTION_RE.sub("", new)
         new = _strip_terms(new, terms)
         new = re.sub(r"[ \t]{2,}", " ", new).strip()

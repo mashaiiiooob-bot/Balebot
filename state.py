@@ -30,6 +30,10 @@ class State:
                     self.data["panel_offset"] = int(loaded.get("panel_offset", 0) or 0)
                     self.data["panel_last"] = dict(loaded.get("panel_last", {}))
                     dup_manager.load_into(self.data, loaded) # [dup_manager]
+                    tl = loaded.get("tail_learn")                                    # امضاهای یادگرفته‌شده‌ی هر منبع (فقط هش)؛ ساختارِ خراب نادیده گرفته می‌شود
+                    if isinstance(tl, dict):
+                        self.data["tail_learn"] = {k: {h: r for h, r in v.items() if isinstance(r, dict) and isinstance(r.get("b", []), list)}
+                                                   for k, v in tl.items() if isinstance(v, dict)}
                     if "ai" in loaded:
                         self.data["ai"] = loaded["ai"]
                 else:
