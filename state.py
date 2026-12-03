@@ -1,9 +1,39 @@
 import json
 import os
+import time
+import hmac
+import hashlib
+import logging
 from pathlib import Path
 import dup_manager # [dup_manager]
 
-STATE_VERSION = 2  # نسخه‌ی ۲: کلیدها HMAC هستند و peers (شناسه/هش کانال) ذخیره نمی‌شود
+STATE_VERSION = 3  # نسخه‌ی ۳: HMAC روی کل فایل state (نه فقط چک‌پوینت‌ها)
+HMAC_KEY_VERSION = 1  # برای چرخش کلید در آینده
+
+
+def _hmac_key():
+    """کلید HMAC برای امضای کل state؛ از TG_API_HASH مشتق می‌شود."""
+    secret = (os.environ.get("TG_API_HASH", "") + "|balebot-state").encode()
+    return secret
+
+
+def _compute_hmac(data_dict):
+    """محاسبه HMAC-SHA256 روی داده‌ها (مرتب‌سازی شده برای قطعی بودن)."""
+    key = _hmac_key()
+    payload = json.dumps(data_dict, sort_keys=True, separators=(",", ":")).encode()
+    return hmac.new(key, payload, hashlib.sha256).hexdigest()
+
+
+def _verify_hmac(data_dict, expected_hmac):
+    """بررسی HMAC."""
+    return hmac.compare_digest(_compute_hmac(data_dict), expected_hmac)
+
+
+def _state_hmac_fields():
+    """فیلدهای state که در HMAC کل فایل شامل می‌شوند (تمام فیلدهای حیاتی)."""
+    return ("version", "hmac_key_version", "checkpoints", "fails", "alerts", "seen", "metrics",
+            "reset_token", "tg_seen", "dm_log", "dm_restore", "paused", "tgstats", "panel_offset",
+            "panel_last", "ai", "defer_q")
 
 
 class State:
@@ -11,38 +41,76 @@ class State:
 
     def __init__(self, path):
         self.path = Path(path)
-        self.data = {"version": STATE_VERSION, "checkpoints": {}, "fails": {}, "alerts": {}, "seen": [], "metrics": {}, "reset_token": "", "tg_seen": {},
+        self.data = {"version": STATE_VERSION, "hmac_key_version": HMAC_KEY_VERSION, "checkpoints": {}, "fails": {}, "alerts": {}, "seen": [], "metrics": {}, "reset_token": "", "tg_seen": {},
                      "dm_log": [], "dm_restore": [], # [dup_manager]
-                     "paused": False, "tgstats": [], "panel_offset": 0, "panel_last": {}}
+                     "paused": False, "tgstats": [], "panel_offset": 0, "panel_last": {}, "ai": {}, "defer_q": []}
         self.dirty = False
         if self.path.exists():
             try:
                 loaded = json.loads(self.path.read_text(encoding="utf-8"))
-                if loaded.get("version") == STATE_VERSION:
-                    for name in ("checkpoints", "fails", "alerts"):
-                        self.data[name].update(loaded.get(name, {}))
-                    self.data["seen"] = list(loaded.get("seen", []))
-                    self.data["metrics"] = dict(loaded.get("metrics", {}))
-                    self.data["reset_token"] = loaded.get("reset_token", "")
-                    self.data["tg_seen"] = dict(loaded.get("tg_seen", {}))   # کلیدهای هش‌شده‌ی ارسال تلگرام (ضدتکرار)
-                    self.data["paused"] = bool(loaded.get("paused", False))          # توقف ارسال از پنل تلگرام
-                    self.data["tgstats"] = list(loaded.get("tgstats", []))           # نمونه‌های ساعتی مشترکین (فقط عدد)
-                    self.data["panel_offset"] = int(loaded.get("panel_offset", 0) or 0)
-                    self.data["panel_last"] = dict(loaded.get("panel_last", {}))
-                    dup_manager.load_into(self.data, loaded) # [dup_manager]
-                    if "ai" in loaded:
-                        self.data["ai"] = loaded["ai"]
+                loaded_version = loaded.get("version", 0)
+                if loaded_version >= 2:
+                    # Verify HMAC on entire state (v3) or at least checkpoints (v2)
+                    if loaded_version >= 3:
+                        state_hmac = loaded.pop("state_hmac", None)
+                        if state_hmac is not None:
+                            hmac_data = {k: loaded[k] for k in _state_hmac_fields() if k in loaded}
+                            if not _verify_hmac(hmac_data, state_hmac):
+                                logging.warning("State HMAC verification FAILED - possible tampering, discarding state")
+                                loaded = {}  # Discard entire state on HMAC failure
+                            else:
+                                logging.debug("State HMAC verification OK")
+                        else:
+                            logging.warning("State file missing HMAC - treating as legacy")
+                    else:
+                        # v2: verify per-checkpoint HMAC
+                        loaded_checkpoints = loaded.get("checkpoints", {})
+                        verified_checkpoints = {}
+                        for k, v in loaded_checkpoints.items():
+                            if isinstance(v, dict) and "hmac" in v:
+                                cp_data = {key: val for key, val in v.items() if key != "hmac"}
+                                if _verify_hmac(cp_data, v["hmac"]):
+                                    verified_checkpoints[k] = cp_data
+                                else:
+                                    logging.warning(f"Checkpoint HMAC verification FAILED for {k} - discarding")
+                            elif isinstance(v, int):
+                                verified_checkpoints[k] = {"last_id": v}
+                        loaded["checkpoints"] = verified_checkpoints
+
+                    if loaded:  # Only load if HMAC verified (or legacy)
+                        # Load checkpoints (v3: already verified via state_hmac; v2: verified above)
+                        self.data["checkpoints"] = dict(loaded.get("checkpoints", {}))
+                        for name in ("fails", "alerts"):
+                            self.data[name].update(loaded.get(name, {}))
+                        self.data["seen"] = list(loaded.get("seen", []))
+                        self.data["metrics"] = dict(loaded.get("metrics", {}))
+                        self.data["reset_token"] = loaded.get("reset_token", "")
+                        self.data["tg_seen"] = dict(loaded.get("tg_seen", {}))
+                        self.data["paused"] = bool(loaded.get("paused", False))
+                        self.data["tgstats"] = list(loaded.get("tgstats", []))
+                        self.data["panel_offset"] = int(loaded.get("panel_offset", 0) or 0)
+                        self.data["panel_last"] = dict(loaded.get("panel_last", {}))
+                        self.data["hmac_key_version"] = loaded.get("hmac_key_version", HMAC_KEY_VERSION)
+                        self.data["defer_q"] = loaded.get("defer_q", [])
+                        dup_manager.load_into(self.data, loaded) # [dup_manager]
+                        if "ai" in loaded:
+                            self.data["ai"] = loaded["ai"]
                 else:
-                    self.dirty = True  # state قدیمی (با کلید هش‌ساده و peers) دور ریخته و بازنویسی می‌شود
+                    self.dirty = True
             except (ValueError, OSError):
                 pass
 
     def last_id(self, key):
-        return int(self.data["checkpoints"].get(key, 0))
+        cp = self.data["checkpoints"].get(key)
+        if isinstance(cp, dict):
+            return int(cp.get("last_id", 0))
+        return int(cp or 0)
 
     def set_last_id(self, key, message_id):
         if int(message_id) > self.last_id(key):
-            self.data["checkpoints"][key] = int(message_id)
+            cp_data = {"last_id": int(message_id), "ts": int(time.time())}
+            cp_data["hmac"] = _compute_hmac(cp_data)
+            self.data["checkpoints"][key] = cp_data
             self.dirty = True
 
     def fail_count(self, key, message_id):
@@ -75,7 +143,12 @@ class State:
         if not self.dirty:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Compute HMAC for entire state (excluding the HMAC field itself)
+        hmac_data = {k: self.data[k] for k in _state_hmac_fields() if k in self.data}
+        state_hmac = _compute_hmac(hmac_data)
+        save_data = dict(self.data)
+        save_data["state_hmac"] = state_hmac
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, sort_keys=True, indent=1), encoding="utf-8")
+        tmp.write_text(json.dumps(save_data, sort_keys=True, indent=1), encoding="utf-8")
         os.replace(tmp, self.path)
         self.dirty = False

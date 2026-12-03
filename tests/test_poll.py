@@ -68,7 +68,7 @@ assert kA != kB and kA != hashlib.sha256(b"42").hexdigest()[:16]
 old = tempfile.mkdtemp() + "/state.json"
 json.dump({"checkpoints": {"abc": 5}, "fails": {}, "peers": {"x": [1, 2]}}, open(old, "w"))
 st = State(old); assert st.data["checkpoints"] == {} and st.dirty; st.save()
-saved = json.load(open(old)); assert "peers" not in saved and saved["version"] == 2
+saved = json.load(open(old)); assert "peers" not in saved and saved["version"] == 3
 
 # هشدار حداکثر یک بار در ۲۴ ساعت
 st2 = State(tempfile.mkdtemp() + "/s.json"); now = time.time()

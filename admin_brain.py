@@ -104,6 +104,7 @@ class Brain:
         self.last_ok = None
         self._pause_until = 0.0
         self._fails = 0
+        self._consecutive_ok = 0  # Track consecutive successes for stable circuit breaker
         self._last_purge = clock()
         self._stop = False
 
@@ -126,6 +127,7 @@ class Brain:
 
     def _fail(self, code):
         self._fails += 1
+        self._consecutive_ok = 0  # Reset on any failure
         self.c["errors"] += 1
         self.last_error = code if isinstance(code, str) else f"http_{code}"
         if code in (401, 403):
@@ -134,7 +136,11 @@ class Brain:
             self._pause_until = self.clock() + min(300, 10 * 2 ** min(self._fails, 5))
 
     def _ok(self):
-        self._fails, self.last_error, self.last_ok = 0, None, self.clock()
+        self.last_error, self.last_ok = None, self.clock()
+        self._consecutive_ok += 1
+        # Only reset failure counter after 3 consecutive successes to prevent flapping
+        if self._consecutive_ok >= 3:
+            self._fails = 0
 
     def _paused(self):
         return self.clock() < self._pause_until

@@ -64,6 +64,7 @@ class SupaSink:
         self.last_ok = None
         self._pause_until = 0.0
         self._fails = 0
+        self._consecutive_ok = 0  # Track consecutive successes for stable circuit breaker
         self._last = {"status": 0.0, "channel": 0.0, "posts": 0.0, "purge": clock()}
         self._stop = False
 
@@ -154,9 +155,14 @@ class SupaSink:
                             if self.q[kind]:
                                 self.q[kind].popleft()
                     self.c["rows_sent"] += len(rows)
-                    self.last_ok, self.last_error, self._fails = self.clock(), None, 0
+                    self.last_ok, self.last_error = self.clock(), None
+                    self._consecutive_ok += 1
+                    # Only reset failure counter after 3 consecutive successes to prevent flapping
+                    if self._consecutive_ok >= 3:
+                        self._fails = 0
                     continue
                 all_ok = False
+                self._consecutive_ok = 0  # Reset on any failure
                 self.last_error = err or f"http_{code}"
                 if code in (401, 403):                  # کلید نامعتبر/لغوشده: ۱۰ دقیقه کاری نکن
                     self._pause_until = self.clock() + 600

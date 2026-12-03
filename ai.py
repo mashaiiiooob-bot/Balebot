@@ -109,6 +109,14 @@ def _cut(s, n=600):
     return (s or "")[:n].replace("\n", " ")
 
 
+def _sanitize(s):
+    """Escape characters that could be used for prompt injection."""
+    if not s:
+        return ""
+    # Escape curly braces, backticks, and other special chars
+    return s.replace("{", "{{").replace("}", "}}").replace("`", "\\`")
+
+
 def _parse_json(raw):
     raw = re.sub(r"^```(?:json)?|```$", "", (raw or "").strip(), flags=re.M).strip()
     return json.loads(raw)
@@ -232,10 +240,10 @@ class Provider:
         return rec[self.name] < self.limit
 
     def judge(self, new_text, old_texts, state):
-        state.data["ai"][self.name] += 1  # کلید از قبل در ready() ساخته شده؛ فقط عدد عوض می‌شود
+        state.data["ai"][self.name] += 1
         state.dirty = True
         self._last = time.monotonic()
-        body = PROMPT + "".join(f"OLD {i}: {_cut(t)}\n" for i, t in enumerate(old_texts, 1)) + f"NEW: {_cut(new_text)}"
+        body = PROMPT + "".join(f"OLD {i}: {_cut(_sanitize(t))}\n" for i, t in enumerate(old_texts, 1)) + f"NEW: {_cut(_sanitize(new_text))}"
         status, out = self._run(body)
         if status == 429:
             self._block_after_429()
@@ -247,8 +255,8 @@ class Provider:
         state.data["ai"][self.name] += 1
         state.dirty = True
         self._last = time.monotonic()
-        prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])) + "".join(f"OLD {i}: {_cut(t, 700)}\n" for i, t in enumerate(olds, 1))
-                  + f"\nMESSAGE: {_cut(text, 3500)}")
+        prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])) + "".join(f"OLD {i}: {_cut(_sanitize(t), 700)}\n" for i, t in enumerate(olds, 1))
+                  + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
         old_max, self.max_out = self.max_out, 360
         try:
             status, out = self._run(prompt)
@@ -263,7 +271,7 @@ class Provider:
         state.data["ai"][self.name] += 1
         state.dirty = True
         self._last = time.monotonic()
-        status, out = self._run(GATE_PROMPT.format(terms=" | ".join(terms)) + _cut(text, 900))
+        status, out = self._run(GATE_PROMPT.format(terms=" | ".join(terms)) + _cut(_sanitize(text), 900))
         if status == 429:
             self._block_after_429()
         if status != 200 or not isinstance(out, dict):

@@ -15,6 +15,11 @@ WINDOW = 12 * 3600
 CAP = 400
 BATCH = 40
 
+# Retry config for embedding API calls
+EMBED_MAX_RETRIES = 3
+EMBED_BASE_BACKOFF = 2.0  # seconds
+EMBED_MAX_BACKOFF = 30.0  # seconds
+
 
 def normalize(vec):
     n = math.sqrt(sum(x * x for x in vec)) or 1.0
@@ -37,11 +42,29 @@ class Embedder:
         self._gem_model = None
 
     # ---------- سرویس‌ها ----------
+    def _post_with_retry(self, url, json_body, headers, timeout, error_prefix):
+        """POST with exponential backoff retry for transient errors."""
+        for attempt in range(EMBED_MAX_RETRIES):
+            try:
+                r = requests.post(url, json=json_body, headers=headers, timeout=timeout)
+            except requests.RequestException as exc:
+                if attempt == EMBED_MAX_RETRIES - 1:
+                    raise RuntimeError(f"{error_prefix}_network") from exc
+                time.sleep(min(EMBED_MAX_BACKOFF, EMBED_BASE_BACKOFF * (2 ** attempt)))
+                continue
+
+            if r.status_code == 200:
+                return r
+            if r.status_code in (408, 429, 500, 502, 503, 504):
+                if attempt == EMBED_MAX_RETRIES - 1:
+                    raise RuntimeError(f"{error_prefix}_http_{r.status_code}")
+                time.sleep(min(EMBED_MAX_BACKOFF, EMBED_BASE_BACKOFF * (2 ** attempt)))
+                continue
+            raise RuntimeError(f"{error_prefix}_http_{r.status_code}")
+
     def _cf(self, texts):
         url = f"https://api.cloudflare.com/client/v4/accounts/{self.cf_acct}/ai/run/{CF_MODEL}"
-        r = requests.post(url, json={"text": texts}, headers={"Authorization": f"Bearer {self.cf_token}"}, timeout=30)
-        if r.status_code != 200:
-            raise RuntimeError(f"cf_http_{r.status_code}")
+        r = self._post_with_retry(url, json={"text": texts}, headers={"Authorization": f"Bearer {self.cf_token}"}, timeout=30, error_prefix="cf")
         data = r.json()
         vecs = (data.get("result") or {}).get("data")
         if not vecs or len(vecs) != len(texts):
@@ -52,10 +75,8 @@ class Embedder:
         extra = {"outputDimensionality": 1024} if "gemini-embedding" in (self._gem_model or "") else {}   # سازگار با ستون vector(1024)
         body = {"requests": [{"model": f"models/{self._gem_model}", "content": {"parts": [{"text": t}]},
                               "taskType": "SEMANTIC_SIMILARITY", **extra} for t in texts]}
-        r = requests.post(f"{GL}/models/{self._gem_model}:batchEmbedContents", json=body,
-                          headers={"x-goog-api-key": self.gem_key}, timeout=30)
-        if r.status_code != 200:
-            raise RuntimeError(f"gem_http_{r.status_code}")
+        r = self._post_with_retry(f"{GL}/models/{self._gem_model}:batchEmbedContents", json=body,
+                                  headers={"x-goog-api-key": self.gem_key}, timeout=30, error_prefix="gem")
         embs = r.json().get("embeddings")
         if not embs or len(embs) != len(texts):
             raise RuntimeError("gem_bad_payload")
@@ -66,13 +87,19 @@ class Embedder:
         if pinned:                  # مدل قفل‌شده: با انتشار مدل تازه‌ی Google بی‌صدا عوض نمی‌شود (بردار مدل‌ها قابل‌مقایسه نیست)
             self._gem_model = pinned
             return
-        try:
-            r = requests.get(f"{GL}/models?pageSize=200", headers={"x-goog-api-key": self.gem_key}, timeout=20)
-            names = [m["name"].split("/")[-1] for m in r.json().get("models", [])
-                     if "embedding" in m["name"] and "embedContent" in m.get("supportedGenerationMethods", [])] if r.status_code == 200 else []
-            self._gem_model = sorted(names)[-1] if names else "gemini-embedding-001"
-        except Exception:
-            self._gem_model = "gemini-embedding-001"
+        for attempt in range(EMBED_MAX_RETRIES):
+            try:
+                r = requests.get(f"{GL}/models?pageSize=200", headers={"x-goog-api-key": self.gem_key}, timeout=20)
+                if r.status_code == 200:
+                    names = [m["name"].split("/")[-1] for m in r.json().get("models", [])
+                             if "embedding" in m["name"] and "embedContent" in m.get("supportedGenerationMethods", [])]
+                    self._gem_model = sorted(names)[-1] if names else "gemini-embedding-001"
+                    return
+            except Exception:
+                pass
+            if attempt < EMBED_MAX_RETRIES - 1:
+                time.sleep(min(EMBED_MAX_BACKOFF, EMBED_BASE_BACKOFF * (2 ** attempt)))
+        self._gem_model = "gemini-embedding-001"
 
     def _try(self, name):
         """None = موفق (provider ست شد)؛ "" = کلید نیست (رد شد)؛ وگرنه متن خطا."""

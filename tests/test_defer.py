@@ -72,29 +72,53 @@ settings.DEFER_MAX_QUEUE = 10
 reset(); b = FakeBale(); st = State(tempfile.mkdtemp() + "/s.json"); t0 = time.time()
 for i, imp, age in ((1, 4, 600), (2, 5, 500), (3, 4, 100), (4, 4, 300)): assert enq(i, imp, t0 - age)
 poll.SENT_TS.extend([t0] * 4)                                                     # دو برابر سقف (۲×۲): حتی اهمیت ۵ هم مجاز نیست
-asyncio.run(poll.drain_deferred(b, st)); assert b.sent == [] and len(poll.DEFER_Q) == 4      # ظرفیتی نیست: چیزی نمی‌رود، چیزی هم گم نمی‌شود
+asyncio.run(poll.drain_deferred(b, st, FakeClient([]), tempfile.mkdtemp())); assert b.sent == [] and len(poll.DEFER_Q) == 4      # ظرفیتی نیست: چیزی نمی‌رود، چیزی هم گم نمی‌شود
 poll.SENT_TS.clear()
-asyncio.run(poll.drain_deferred(b, st))
+asyncio.run(poll.drain_deferred(b, st, FakeClient([]), tempfile.mkdtemp()))
 assert [m.split("\n")[0] for m in b.sent] == ["فوری: حادثه 2", "فوری: حادثه 3"], b.sent                          # اهمیت ۵ اول، بعد تازه‌ترینِ اهمیت ۴؛ سپس سقف دوباره پر
 assert poll.STATS["defer_sent"] == 2 and poll.STATS["sent"] == 2 and sorted(i["msg"].id for i in poll.DEFER_Q) == [1, 4]
 for it in poll.DEFER_Q: it["t"] -= 3000                                             # بیش از ۴۵ دقیقه گذشته
-asyncio.run(poll.drain_deferred(b, st)); assert not poll.DEFER_Q and poll.STATS["defer_expired"] == 2 and len(b.sent) == 2
+asyncio.run(poll.drain_deferred(b, st, FakeClient([]), tempfile.mkdtemp())); assert not poll.DEFER_Q and poll.STATS["defer_expired"] == 2 and len(b.sent) == 2
 
 # ---- پیش از ارسال دوباره تکراری‌بودن سنجیده می‌شود
 reset(); b = FakeBale(); st = State(tempfile.mkdtemp() + "/s.json")
 text = "فوری: انفجار در اصفهان ۲ کشته داشت"
 assert enq(9, 5) is True; poll.DEFER_Q[0].update(text=text, raw=text, msg=Msg(9, text))
 st.add_seen(signature(text), time.time())                                           # در این فاصله همین خبر از منبع دیگری رفته
-asyncio.run(poll.drain_deferred(b, st)); assert b.sent == [] and poll.STATS["defer_dup"] == 1 and poll.STATS["defer_sent"] == 0
+asyncio.run(poll.drain_deferred(b, st, FakeClient([]), tempfile.mkdtemp())); assert b.sent == [] and poll.STATS["defer_dup"] == 1 and poll.STATS["defer_sent"] == 0
 
 # ---- شکست ارسال: گم‌نمی‌شود بی‌صدا؛ شمارنده بالا می‌رود و صف گیر نمی‌کند
 reset(); b = FakeBale(); b.fail = True; st = State(tempfile.mkdtemp() + "/s.json")
 assert enq(10, 5) and enq(11, 5, time.time() + 1)
-asyncio.run(poll.drain_deferred(b, st)); assert poll.STATS["defer_failed"] == 2 and not poll.DEFER_Q and poll.STATS["sent"] == 0
+asyncio.run(poll.drain_deferred(b, st, FakeClient([]), tempfile.mkdtemp())); assert poll.STATS["defer_failed"] == 2 and not poll.DEFER_Q and poll.STATS["sent"] == 0
 
 # ---- یکپارچگی با process_source: پیامِ مهمِ مواجه با سقف حذف نمی‌شود؛ checkpoint جلو می‌رود؛ بعد ارسال می‌شود
-async def gate4(text, state): poll.GATE_IMP["v"] = 4; return None
-poll.apply_gate = gate4
+# Mock AI gate to return importance=4 for the test message
+class MockProvider:
+    def gate(self, text, terms, state):
+        poll.GATE_IMP["v"] = 4
+        return (False, False, 4)  # not banned, not ad, importance=4
+    def analyze(self, text, olds, terms, state):
+        return None  # analyst disabled
+    def judge_duplicate(self, new_text, old_texts, state):
+        return None
+
+class MockAIC:
+    mode = "on"
+    gate = "on"
+    providers = [MockProvider()]
+    failed = []
+    def allow(self, state): return True
+    def can_analyze(self, state, exclude=()): return False
+    def judge_gate(self, text, terms, state):
+        poll.GATE_IMP["v"] = 4
+        return (False, False, 4)
+    def judge_duplicate(self, new_text, old_texts, state):
+        return None
+
+poll.AIC = MockAIC()
+poll.ANALYST["on"] = False
+
 reset(); b = FakeBale(); st = State(tempfile.mkdtemp() + "/s.json"); key = poll.key_for(Ent())
 msgs = [Msg(1, "قدیمی")]; c = FakeClient(msgs)
 run = lambda: asyncio.run(poll.process_source(c, b, st, Ent(), tempfile.mkdtemp()))
@@ -103,7 +127,7 @@ poll.SENT_TS.extend([time.time(), time.time()])                                 
 run()
 assert b.sent == [] and len(poll.DEFER_Q) == 1 and poll.STATS["deferred"] == 1 and poll.STATS["rate_cap"] == 1     # rate_cap = دفعات رسیدن به سقف؛ deferred = چندتایش در صف ماند
 assert st.last_id(key) == 2                                                         # پیام مصرف شد (دوباره از تلگرام نمی‌آید)
-poll.SENT_TS.clear(); asyncio.run(poll.drain_deferred(b, st))
+poll.SENT_TS.clear(); asyncio.run(poll.drain_deferred(b, st, c, tempfile.mkdtemp()))
 assert [m.split("\n")[0] for m in b.sent] == ["فوری: حادثه در تهران ۳ مصدوم"] and poll.STATS["defer_sent"] == 1
 # ---- هم‌ارزیِ دو مسیر ارسال: process_source (درون‌خطی، به‌خاطر لنگرهای نصاب dup_manager) و send_deferred (record_sent)
 def snapshot(st):
@@ -116,7 +140,7 @@ normal = snapshot(st)
 reset(); poll.RECENT.clear(); b = FakeBale(); st = State(tempfile.mkdtemp() + "/s.json")
 text = "فوری: حادثه در شیراز ۴ مصدوم"
 assert enq(7, 5); poll.DEFER_Q[0].update(text=text, raw=text, msg=Msg(7, text))
-asyncio.run(poll.drain_deferred(b, st))                                             # مسیر صف
+asyncio.run(poll.drain_deferred(b, st, c, tempfile.mkdtemp()))                                             # مسیر صف
 deferred = snapshot(st)
 assert normal == deferred and normal["sent"] == 1 and normal["recent"] == 1 and normal["sent_ts"] == 1 and normal["seen"] == 1, (normal, deferred)
 # لنگرهای نصاب dup_manager هنوز دقیقاً یک‌بار هستند و نصب «complete» است (تغییر ساختار poll.py بی‌صدا نصاب را خراب نکند)

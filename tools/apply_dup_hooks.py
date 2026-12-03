@@ -79,12 +79,11 @@ POLL = [
     (r"\s*reason, sig = \(\"too_old\", None\) if too_old else classify\(raw, text, state\)\s*", "after", [(0, '_dm.step("classify", reason)')]),
     (r"\s*reason, decided = await apply_semantic\(reason, sig, text, state\)\s*", "after",
      [(0, '_dm.step("semantic", reason, env=_dm_env(), decided=decided)')]),
-    (r"\s*reason, analysed = await apply_analyst\(reason, sig, text, state\)\s*", "after",
-     [(0, '_dm.step("analyst", reason, env=_dm_env(), analysed=analysed)')]),
+    (r"\s*reason, analysed = await apply_analyst_and_gate\(text, sig, state, olds\)\s*", "after",
+     [(0, '_dm.step("analyst_gate", reason, env=_dm_env(), analysed=analysed)')]),
     (r"\s*reason = await apply_ai\(reason, sig, text, state\)\s*", "after", [(0, '_dm.step("ai", reason, env=_dm_env())')]),
-    (r"\s*if reason is None and not analysed:\s*", "before",
+    (r"\s*if reason is None and settings\.STORY_MODE != \"off\" and GATE_IMP\[\"v\"\] is None and STORY_META\[\"n\"\] >= settings\.STORY_UNCHECKED_MIN:\s*", "before",
      [(0, 'if reason in (None, "duplicate"):'), (4, REVIEW), (4, '_dm.step("dupmgr", reason)')]),
-    (r"\s*reason = await apply_gate\(text, state\)\s*", "after", [(0, '_dm.step("gate", reason, env=_dm_env())')]),
     (r"\s*reason = rate_limit_reason\(GATE_IMP\[\"v\"\], time\.time\(\)\)\s*", "after", [(0, '_dm.step("ratecap", reason)')]),
     (r"\s*STATS\[reason\] \+= 1\s*", "after", [(0, "_dm.finish(state, reason)")]),
     (r"\s*STATS\[\"sent\"\] \+= 1\s*", "after", [(0, "_dm.finish(state, None)")]),
@@ -95,8 +94,8 @@ POLL = [
 ]
 STATE = [
     (r"from pathlib import Path\s*", "after", [(0, "import dup_manager")]),
-    (r"\s*\"paused\": False, \"tgstats\": \[\], \"panel_offset\": 0, \"panel_last\": \{\}\}\s*", "before", [(0, '"dm_log": [], "dm_restore": [],')]),
-    (r"\s*self\.data\[\"panel_last\"\] = dict\(loaded\.get\(\"panel_last\", \{\}\)\)\s*", "after", [(0, "dup_manager.load_into(self.data, loaded)")]),
+    (r"\s*\"paused\": False, \"tgstats\": \[\], \"panel_offset\": 0, \"panel_last\": \{\}, \"ai\": \{\}, \"defer_q\": \[\]\}\s*", "before", [(0, '"dm_log": [], "dm_restore": [],')]),
+    (r"\s*self\.data\[\"defer_q\"\] = loaded\.get\(\"defer_q\", \[\]\)\s*", "after", [(0, "dup_manager.load_into(self.data, loaded)")]),
 ]
 PANEL = [
     (r"import tg_stats\s*", "after", [(0, "import dup_panel")]),

@@ -472,7 +472,42 @@ def sem_info():
             "calibration": {k: v for k, v in sorted(SEM["cal"].b.items())}}
 
 
-DEFER_Q = []      # صف اولویتِ پیام‌های مهمِ ردشده به‌خاطر سقف ساعتی (فقط حافظه؛ هر عنصر یک dict)
+# DEFER_Q is now persisted in state.data["defer_q"] for survival across restarts
+# In-memory reference for convenience (initialized empty, replaced with state data in run())
+DEFER_Q = []
+
+
+def _serialize_deferred_item(item, msg):
+    """Serialize a deferred queue item for storage (msg object not serializable)."""
+    return {
+        "imp": item["imp"],
+        "t": item["t"],
+        "key": item["key"],
+        "msg_id": msg.id,
+        "msg_date": msg.date.timestamp() if getattr(msg, "date", None) else None,
+        "raw": item["raw"],
+        "text": item["text"],
+        "sig": item["sig"],
+        "text_only": item["text_only"],
+    }
+
+
+def _deserialize_deferred_item(item, client, tmpdir):
+    """Deserialize a deferred queue item by fetching the message from Telegram."""
+    # We'll fetch the message lazily when sending
+    return {
+        "imp": item["imp"],
+        "t": item["t"],
+        "key": item["key"],
+        "msg_id": item["msg_id"],
+        "msg_date": item.get("msg_date"),
+        "raw": item["raw"],
+        "text": item["text"],
+        "sig": item["sig"],
+        "text_only": item["text_only"],
+        "tmpdir": tmpdir,
+        "_client": client,  # Reference to fetch message
+    }
 
 
 def defer_enqueue(key, msg, raw, text, sig, text_only, tmpdir, imp, now=None):
@@ -483,7 +518,7 @@ def defer_enqueue(key, msg, raw, text, sig, text_only, tmpdir, imp, now=None):
             "text_only": text_only, "tmpdir": tmpdir}
     DEFER_Q.append(item)
     if len(DEFER_Q) > settings.DEFER_MAX_QUEUE:
-        DEFER_Q.sort(key=lambda it: (it["imp"], it["t"]))         # سرریز: کم‌اهمیت‌ترین، و در اهمیت برابر قدیمی‌ترین (کهنه‌تر؛ نزدیک انقضا) حذف می‌شود
+        DEFER_Q.sort(key=lambda it: (it["imp"], it["t"]))
         victim = DEFER_Q.pop(0)
         if victim is not item:
             defer_reject(victim, "defer_dropped")
@@ -494,12 +529,29 @@ def defer_enqueue(key, msg, raw, text, sig, text_only, tmpdir, imp, now=None):
 
 def defer_reject(item, stat):
     STATS[stat] += 1
-    SINK.event(item["key"][:12], item["msg"].id, "rejected", "rate_cap", item["imp"])
+    msg_id = item.get("msg_id") or getattr(item.get("msg"), "id", 0)
+    SINK.event(item["key"][:12], msg_id, "rejected", "rate_cap", item["imp"])
 
 
-async def send_deferred(bale, state, it):
+async def send_deferred(bale, state, it, client):
     """ارسال پیامِ صف‌مانده با همان مسیر امن معمول؛ قبلش دوباره تکراری‌بودن (نسبت به خبرهایی که در این فاصله رفته‌اند) سنجیده می‌شود."""
-    key, msg, text = it["key"], it["msg"], it["text"]
+    key = it["key"]
+    text = it["text"]
+    msg_id = it["msg_id"]
+    # Fetch message from Telegram (may have been deleted)
+    try:
+        msg = await client.get_messages(int(key.split(":")[0]) if ":" in key else None, ids=msg_id)
+        if not msg:
+            # Message no longer available
+            STATS["defer_failed"] += 1
+            SINK.event(key[:12], msg_id, "failed", "message_not_found")
+            return
+    except Exception:
+        # Can't fetch message
+        STATS["defer_failed"] += 1
+        SINK.event(key[:12], msg_id, "failed", "fetch_failed")
+        return
+
     reason, sig = classify(it["raw"], text, state)
     sig = sig or it["sig"]
     GATE_IMP["v"] = it["imp"]
@@ -521,22 +573,59 @@ async def send_deferred(bale, state, it):
     record_sent(state, key, key[:6], msg, text, sig)
 
 
-async def drain_deferred(bale, state):
+async def drain_deferred(bale, state, client, tmpdir):
     """هر دور: منقضی‌ها حذف؛ تا وقتی ظرفیت ساعتی هست، مهم‌ترین پیامِ صف (هم‌اهمیت: تازه‌ترین) ارسال می‌شود."""
     if not DEFER_Q:
         return
     now = time.time()
+    # Remove expired items
     for it in [i for i in DEFER_Q if now - i["t"] > settings.DEFER_MAX_MIN * 60]:
         DEFER_Q.remove(it)
         defer_reject(it, "defer_expired")
     if time.monotonic() < OUTAGE["until"] or state.data.get("paused"):
         return
+    # Process the queue - handle both in-memory (msg object) and serialized (msg_id) formats
     while DEFER_Q:
         best = max(DEFER_Q, key=lambda i: (i["imp"], i["t"]))
         if rate_limit_reason(best["imp"], time.time()):
             return                              # هنوز ظرفیت نیست
         DEFER_Q.remove(best)
-        await send_deferred(bale, state, best)
+        if "msg" in best:
+            # In-memory format with msg object - use directly
+            msg = best["msg"]
+            key = best["key"]
+            text = best["text"]
+            reason, sig = classify(best["raw"], text, state)
+            sig = sig or best["sig"]
+            GATE_IMP["v"] = best["imp"]
+            STORY_META.update(n=0, fu="", of=0)
+            if reason is None:
+                reason, _ = await apply_semantic(None, sig, text, state)
+            if reason:
+                STATS["defer_dup"] += 1
+                SINK.event(key[:12], msg.id, "rejected", reason, best["imp"])
+                brain_remember(key, msg, text, sig, "rejected", reason)
+                continue
+            try:
+                await forward(bale, msg, text, best["tmpdir"], best["text_only"])
+            except Exception as exc:                    # noqa: BLE001
+                STATS["defer_failed"] += 1
+                SINK.event(key[:12], msg.id, "failed", _http_code(exc) or type(exc).__name__)
+                continue
+            STATS["defer_sent"] += 1
+            record_sent(state, key, key[:6], msg, text, sig)
+        else:
+            # Serialized format with msg_id - fetch from Telegram
+            await send_deferred(bale, state, best, client)
+    # Persist queue to state (serialize any remaining in-memory items)
+    to_persist = []
+    for it in DEFER_Q:
+        if "msg" in it:
+            to_persist.append(_serialize_deferred_item(it, it["msg"]))
+        else:
+            to_persist.append(it)
+    state.data["defer_q"] = to_persist
+    state.dirty = True
 
 
 def rate_limit_reason(imp, now):
@@ -555,7 +644,7 @@ async def apply_gate(text, state):
     GATE_IMP["v"] = None
     if AIC is None or AIC.mode == "off" or AIC.gate == "off":
         return None
-    for _ in range(4):                      # سرویس‌ها شلوغ‌اند: چند ثانیه صبر می‌کنیم، نه ارسال بدون بررسی
+    for _ in range(4):                      # سرویس‌ها شلوخ‌اند: چند ثانیه صبر می‌کنیم، نه ارسال بدون بررسی
         if AIC.allow(state):
             break
         await asyncio.sleep(2)
@@ -581,6 +670,99 @@ async def apply_gate(text, state):
         if AIC.gate == "on":
             return "low_importance"
     return None
+
+
+async def apply_analyst_and_gate(text, sig, state, olds):
+    """اجرای همزمان تحلیل‌گر (analyst) و دروازه (gate) برای کاهش تأخیر.
+    هر دو banned/ad/importance را چک می‌کنند؛ سخت‌گیرانه‌ترین نتیجه برمی‌گرداند.
+    خروجی: (reason, analysed) — reason=None یعنی ارسال شود."""
+    GATE_IMP["v"] = None
+
+    analyst_enabled = ANALYST["on"] and AIC is not None and AIC.mode != "off" and AIC.gate != "off"
+    gate_enabled = AIC is not None and AIC.mode != "off" and AIC.gate != "off"
+
+    if not analyst_enabled and not gate_enabled:
+        return None, False
+
+    # صبر برای در دسترس بودن سرویس (یک‌بار برای هر دو)
+    for _ in range(4):
+        if AIC.allow(state):
+            break
+        await asyncio.sleep(2)
+    else:
+        STATS["ai_skipped"] += 1
+        return None, False
+
+    async def run_analyst():
+        if not analyst_enabled:
+            return None, False
+        res, first = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state)
+        if res is None:
+            STATS["analyst_errors"] += 1
+            return None, False
+        STATS["analyst_calls"] += 1
+        STATS[f"imp_{res['importance']}"] += 1
+        GATE_IMP["v"] = res["importance"]
+        STORY_META["of"], STORY_META["fu"] = res.get("story_of", 0), res.get("follow_up", "")
+        if SEM["c"] is not None and olds and olds == SEM["olds"]:
+            SEM["cal"].add(SEM["c"], res["same_event_as"] > 0 and not res["adds_new_info"])
+        verdict = analysis_verdict(res)
+        if verdict is None and story_followup(res):
+            if settings.STORY_MODE == "on":
+                verdict = "story_followup"
+            elif settings.STORY_MODE == "shadow":
+                STATS["story_followup_shadow"] += 1
+        if verdict is None:
+            if res.get("same_event_as", 0) > 0 and not res.get("adds_new_info", True):
+                STATS["analyst_rescued"] += 1
+            return None, True
+        # نظر دوم برای تأیید veto
+        second = None
+        if AIC.can_analyze(state, (first,)):
+            second, _ = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state, (first,))
+        if veto_confirmed(verdict, second):
+            STATS["analyst_veto_confirmed"] += 1
+            return verdict, True
+        STATS["analyst_veto_overruled"] += 1
+        return None, True
+
+    async def run_gate():
+        if not gate_enabled:
+            return None
+        STATS["gate_calls"] += 1
+        res = await asyncio.to_thread(AIC.judge_gate, text, settings.DROP_WORDS, state)
+        if res is None:
+            STATS["gate_errors"] += 1
+            return None
+        banned, ad, *rest = res
+        imp = rest[0] if rest else None
+        # فقط GATE_IMP را اگر analyst ست نکرده باشد آپدیت کن
+        if GATE_IMP["v"] is None:
+            GATE_IMP["v"] = imp
+        if imp:
+            STATS[f"imp_{imp}"] += 1
+        if banned or ad:
+            STATS["sh_gate_banned" if banned else "sh_gate_ad"] += 1
+            if AIC.gate == "on":
+                return "ai_banned" if banned else "ai_ad"
+        if imp is not None and settings.MIN_IMPORTANCE and imp < settings.MIN_IMPORTANCE:
+            STATS["sh_gate_low"] += 1
+            if AIC.gate == "on":
+                return "low_importance"
+        return None
+
+    analyst_task = asyncio.create_task(run_analyst())
+    gate_task = asyncio.create_task(run_gate())
+
+    analyst_verdict, analysed = await analyst_task
+    gate_verdict = await gate_task
+
+    # ادغام نتایج: سخت‌گیرانه‌ترین برد (reject برنده است)
+    if analyst_verdict is not None:
+        return analyst_verdict, analysed
+    if gate_verdict is not None:
+        return gate_verdict, analysed
+    return None, analysed
 
 
 def bench_update(results, positive):
@@ -822,17 +1004,17 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
             reason, decided = await apply_semantic(reason, sig, text, state)
             _dm.step("semantic", reason, env=_dm_env(), decided=decided) # [dup_manager]
             if not decided:
-                reason, analysed = await apply_analyst(reason, sig, text, state)
-                _dm.step("analyst", reason, env=_dm_env(), analysed=analysed) # [dup_manager]
+                # اجرای همزمان analyst + gate برای کاهش تأخیر
+                olds = list(SEM["olds"]) or ([c[2]["text"] for c in ai_candidates(sig, time.time(), state)] if reason == "duplicate" else [])
+                reason, analysed = await apply_analyst_and_gate(text, sig, state, olds)
+                _dm.step("analyst_gate", reason, env=_dm_env(), analysed=analysed) # [dup_manager]
                 if not analysed:
                     reason = await apply_ai(reason, sig, text, state)
                     _dm.step("ai", reason, env=_dm_env()) # [dup_manager]
+        # gate دیگر جداگانه صدا زده نمی‌شود؛ در apply_analyst_and_gate ادغام شده است
         if reason in (None, "duplicate"): # [dup_manager]
             reason = DUPMGR.review(reason, sig, text, state, key, msg, analysed=analysed, sem_top=SEM["top"], sem_hi=SEM["cal"].thresholds()[1], recent=RECENT, stats=STATS, trace=_dm) # [dup_manager]
             _dm.step("dupmgr", reason) # [dup_manager]
-        if reason is None and not analysed:
-            reason = await apply_gate(text, state)
-            _dm.step("gate", reason, env=_dm_env()) # [dup_manager]
         if reason is None and settings.STORY_MODE != "off" and GATE_IMP["v"] is None and STORY_META["n"] >= settings.STORY_UNCHECKED_MIN:
             # AI هیچ اهمیتی نداد (در دسترس نبود) و این ماجرا از قبل چند پست دارد: پیامِ بی‌بررسی به یک ماجرای شلوغ اضافه نمی‌شود
             if settings.STORY_MODE == "on":
@@ -1080,6 +1262,12 @@ async def run():
             log.error("Telegram session is not authorized. Regenerate TG_SESSION.")
             await alert(bale, state, "session", "the Telegram session is invalid. Regenerate TG_SESSION (python generate_session.py) and update the secret.")
             return 3
+        # Initialize deferred queue from persisted state
+        global DEFER_Q
+        persisted = state.data.get("defer_q", [])
+        if persisted:
+            DEFER_Q.extend(persisted)
+            log.info("Restored %d deferred message(s) from state", len(persisted))
         entities, failed = await resolve_sources(client, state)
         if not entities:
             log.error("No source could be resolved.")
@@ -1129,12 +1317,20 @@ async def run():
             log.info("Promo loop is ON (interval=%ss, visible=%ss)", settings.PROMO_INTERVAL, settings.PROMO_VISIBLE)
         last_ping = 0.0
         last_revive = time.monotonic()
+        # Adaptive fallback poll: start at base interval, increase when sources are quiet
+        poll_interval = settings.POLL_INTERVAL
+        min_poll_interval = settings.POLL_INTERVAL
+        max_poll_interval = getattr(settings, "MAX_POLL_INTERVAL", 300)  # 5 min max
+        poll_backoff_factor = 1.5
+        consecutive_empty = 0
         wake.set()  # دور اول: بررسی فوری برای جبران پیام‌های زمان خاموشی
         while True:
             wake.clear()
+            any_new = False
             for entity in await changed_entities(client, state, entities):
                 try:
                     await process_source(client, bale, state, entity, tmpdir, scrub)
+                    any_new = True
                 except FloodWaitError as exc:
                     log.warning("Telegram flood wait: %ss", exc.seconds)
                     if exc.seconds > max(0, deadline - time.monotonic()):
@@ -1144,7 +1340,7 @@ async def run():
                 except Exception as exc:
                     log.error("Source %s failed: %s", key_for(entity)[:6], type(exc).__name__)
             try:
-                await drain_deferred(bale, state)
+                await drain_deferred(bale, state, client, tmpdir)
             except Exception as exc:            # noqa: BLE001
                 log.error("Deferred drain failed: %s", type(exc).__name__)
             state.save()
@@ -1172,11 +1368,18 @@ async def run():
             if settings.HEALTHCHECK_URL and time.monotonic() - last_ping >= 240:
                 last_ping = time.monotonic()
                 await asyncio.to_thread(ping_healthcheck)
-            if time.monotonic() + settings.POLL_INTERVAL >= deadline:
+            if time.monotonic() + poll_interval >= deadline:
                 break
-            # تا رویداد جدید بیاید منتظر می‌ماند؛ POLL_INTERVAL فقط پشتیبان است
+            # Adaptive fallback poll: increase interval when no new messages
+            if any_new or wake.is_set():
+                consecutive_empty = 0
+                poll_interval = min_poll_interval
+            else:
+                consecutive_empty += 1
+                poll_interval = min(max_poll_interval, int(poll_interval * poll_backoff_factor))
+            # تا رویداد جدید بیاید منتظر می‌ماند؛ adaptive interval فقط پشتیبان است
             try:
-                await asyncio.wait_for(wake.wait(), timeout=settings.POLL_INTERVAL)
+                await asyncio.wait_for(wake.wait(), timeout=poll_interval)
             except asyncio.TimeoutError:
                 pass
         return 0
