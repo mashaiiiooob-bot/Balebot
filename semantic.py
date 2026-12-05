@@ -42,11 +42,11 @@ class Embedder:
         self._gem_model = None
 
     # ---------- سرویس‌ها ----------
-    def _post_with_retry(self, url, json_body, headers, timeout, error_prefix):
+    def _post_with_retry(self, url, json, headers, timeout, error_prefix):
         """POST with exponential backoff retry for transient errors."""
         for attempt in range(EMBED_MAX_RETRIES):
             try:
-                r = requests.post(url, json=json_body, headers=headers, timeout=timeout)
+                r = requests.post(url, json=json, headers=headers, timeout=timeout)
             except requests.RequestException as exc:
                 if attempt == EMBED_MAX_RETRIES - 1:
                     raise RuntimeError(f"{error_prefix}_network") from exc
