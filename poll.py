@@ -999,6 +999,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         reason, sig = ("too_old", None) if too_old else classify(raw, text, state)
         _dm.step("classify", reason) # [dup_manager]
         analysed = False
+        gated = False
         if reason in (None, "duplicate"):
             sig = sig or signature(text)
             reason, decided = await apply_semantic(reason, sig, text, state)
@@ -1006,12 +1007,17 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
             if not decided:
                 # اجرای همزمان analyst + gate برای کاهش تأخیر
                 olds = list(SEM["olds"]) or ([c[2]["text"] for c in ai_candidates(sig, time.time(), state)] if reason == "duplicate" else [])
+                gated = True                    # دروازه‌ی AI داخل apply_analyst_and_gate اجرا شد (موفق یا ناموفق)؛ دوباره صدا زده نمی‌شود
                 reason, analysed = await apply_analyst_and_gate(text, sig, state, olds)
                 _dm.step("analyst_gate", reason, env=_dm_env(), analysed=analysed) # [dup_manager]
                 if not analysed:
                     reason = await apply_ai(reason, sig, text, state)
                     _dm.step("ai", reason, env=_dm_env()) # [dup_manager]
-        # gate دیگر جداگانه صدا زده نمی‌شود؛ در apply_analyst_and_gate ادغام شده است
+        # gate در apply_analyst_and_gate ادغام شده است؛ فقط وقتی آن بلوک اجرا نشد (تشخیص معنایی «قطعی» بود) اینجا جداگانه اجرا می‌شود
+        if reason is None and not analysed and not gated:
+            # تشخیص معنایی «قطعی» تصمیم گرفت و تحلیل‌گر/دروازه‌ی ادغام‌شده اصلاً اجرا نشد: فیلتر AI (تبلیغ/ممنوعه/اهمیت) باید همچنان اجرا شود.
+            # (قبلاً بعد از بلوک dup_manager برای هر پیامِ «تحلیل‌نشده» اجرا می‌شد؛ ادغامِ gate داخل `if not decided` آن را برای اکثر پیام‌های جدید حذف کرده بود)
+            reason = await apply_gate(text, state)
         if reason in (None, "duplicate"): # [dup_manager]
             reason = DUPMGR.review(reason, sig, text, state, key, msg, analysed=analysed, sem_top=SEM["top"], sem_hi=SEM["cal"].thresholds()[1], recent=RECENT, stats=STATS, trace=_dm) # [dup_manager]
             _dm.step("dupmgr", reason) # [dup_manager]
