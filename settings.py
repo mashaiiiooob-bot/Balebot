@@ -25,6 +25,10 @@ BLOCKLIST = [x.strip() for x in (os.environ.get("BLOCKLIST", "") + "\n" + os.env
 _DEFAULT_DROP_WORDS = [
     "پهلوی", "بی بی", "بی‌بی", "اتاق", "کیر", "رایگان", "عجب", "بدو", "آرایش", "شاه",
     "نیوشا صارمی", "حضرت", "اعلی", "شاهزاده",
+    # کوییز / اطلاعات عمومی (تعاملی‌ها و سرگرمی؛ نه خبر)
+    "کوییز", "کویز", "quiz", "اطلاعات عمومی",
+    # شرط‌بندی (واژه‌ی کامل؛ «بت» با «=» فقط خودِ واژه. «جایزه»/«پیش‌بینی»/«ضریب» عمداً نیستند: خبر واقعی هم هستند)
+    "شرط بندی", "شرط‌بندی", "شرطبندی", "=بت", "bet", "betting", "1xbet", "winkobet", "وینکوبت", "وین کو بت", "وان ایکس بت", "کازینو", "اسلات",
 ]
 DROP_WORDS = list(dict.fromkeys(_DEFAULT_DROP_WORDS + [x.strip() for x in (os.environ.get("DROP_WORDS", "") + "\n" + os.environ.get("DROP_WORDS_EXTRA", "")).splitlines() if x.strip()]))
 # حداقل سطح فحش که حذف شود: 1 = همه (ملایم تا رکیک)، 2 = متوسط و رکیک، 3 = فقط رکیک
@@ -37,6 +41,7 @@ PROMO_TEXT = _get("PROMO_TEXT", "آیدی ما در تلگرام : @Bale_Dr")
 PROMO_INTERVAL = max(20, int(_get("PROMO_INTERVAL", "60")))      # فاصله‌ی ارسال‌ها (حداقل ۲۰ ثانیه)
 PROMO_VISIBLE = max(1, int(_get("PROMO_VISIBLE", "50")))         # مدت ماندن پیام قبل از حذف
 MAX_PER_HOUR = int(_get("MAX_PER_HOUR", "20"))   # سقف نرم ساعتی: بالاتر از آن فقط اهمیت ۵؛ دو برابر آن هیچ (۰ = خاموش)
+STRIP_URLS = _get("STRIP_URLS", "1").strip().lower() not in ("0", "off", "false", "no", "خاموش")   # حذفِ همه‌ی لینک‌ها از متنِ خروجی (هویتِ منبع)
 TAIL_PATTERNS = [l.strip() for l in _get("TAIL_PATTERNS", "").splitlines() if l.strip()]   # regexهای اضافه برای خط‌های تبلیغاتیِ انتهایی (هر خط یکی)
 STORY_MODE = _get("STORY_MODE", "off").lower()            # off | shadow | on: جلوگیری از تکرارِ «ماجرا» (ادامه‌ی بی‌اطلاعاتِ همان خبر)
 if STORY_MODE not in ("off", "shadow", "on"):

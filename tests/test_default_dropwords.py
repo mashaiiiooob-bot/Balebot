@@ -1,8 +1,17 @@
-import os, sys
-os.environ.pop("DROP_WORDS", None); os.environ.pop("DROP_WORDS_EXTRA", None)
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-import settings
+import importlib.util, os, sys
+ROOT = os.path.dirname(os.path.dirname(__file__))
+sys.path.insert(0, ROOT)
 from news_filter import has_dropword
+
+# نسخه‌ی «مستقل» از settings با محیطِ تمیز: تست‌های دیگر در همان پروسه DROP_WORDS=x می‌گذارند و ماژولِ مشترک کش می‌شود؛
+# بارگذاریِ مستقل، تست را از ترتیبِ اجرا مستقل می‌کند و ماژولِ مشترک را دست نمی‌زند.
+_SAVED = {k: os.environ.pop(k, None) for k in ("DROP_WORDS", "DROP_WORDS_EXTRA")}
+def fresh_settings(**env):
+    for k in ("DROP_WORDS", "DROP_WORDS_EXTRA"): os.environ.pop(k, None)
+    os.environ.update(env)
+    spec = importlib.util.spec_from_file_location("settings_fresh_for_test", os.path.join(ROOT, "settings.py"))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
+settings = fresh_settings()
 
 WANT = ["پهلوی", "بی بی", "بی‌بی", "اتاق", "کیر", "رایگان", "عجب", "بدو", "آرایش", "شاه",
         "نیوشا صارمی", "حضرت", "اعلی", "شاهزاده"]
@@ -16,7 +25,9 @@ for t in ["شاهزاده رضا پهلوی", "گزارش بی‌بی‌سی", "
 for t in ["شاهرود و شاهین‌شهر و شاهدان", "خبر فوری از سپاه پاسداران", "قیمت دلار و سکه امروز", "بدون تغییر و اتاقک", "عجیب و آرایشگاه", "کیرکوک"]:
     assert not has_dropword(t, settings.DROP_WORDS), t
 # با Secret هم ادغام و بی‌تکرار می‌شود
-os.environ["DROP_WORDS"] = "شاه\nکلمه‌ی تازه"
-import importlib; importlib.reload(settings)
-assert settings.DROP_WORDS.count("شاه") == 1 and "کلمه‌ی تازه" in settings.DROP_WORDS and "شاهزاده" in settings.DROP_WORDS
+merged = fresh_settings(DROP_WORDS="شاه\nکلمه‌ی تازه")
+assert merged.DROP_WORDS.count("شاه") == 1 and "کلمه‌ی تازه" in merged.DROP_WORDS and "شاهزاده" in merged.DROP_WORDS
+for k, v in _SAVED.items():                                   # محیط را همان‌طور که بود برمی‌گردانیم
+    os.environ.pop(k, None)
+    if v is not None: os.environ[k] = v
 print("DEFAULT DROPWORDS OK", len(settings.DROP_WORDS))
