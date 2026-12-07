@@ -124,14 +124,16 @@ def pipeline(mode, n_for, imp=None, mn=2, text="فوری: حادثه در اهو
     for k in ("story_unchecked", "story_unchecked_shadow", "sent"): poll.STATS[k] = 0
     async def fake_sem(reason, sig, t, state):
         poll.STORY_META["n"] = n_for(t); return reason, False
-    async def fake_gate(t, state):
+    async def fake_ai(t, sig, state, olds):                       # دروازه/تحلیل‌گر امروز در apply_analyst_and_gate ادغام است (imp=None ⇒ AI در دسترس نبود)
+        poll.GATE_IMP["v"] = imp; return None, imp is not None
+    async def fake_gate(t, state):                                # مسیر جدا (فقط وقتی معنایی «قطعی» تصمیم بگیرد)؛ اینجا اجرا نمی‌شود چون fake_sem decided=False می‌دهد
         poll.GATE_IMP["v"] = imp; return None
-    poll.apply_semantic, poll.apply_gate = fake_sem, fake_gate
+    poll.apply_semantic, poll.apply_gate, poll.apply_analyst_and_gate = fake_sem, fake_gate, fake_ai
     b, st = FakeBale(), State(tempfile.mkdtemp() + "/s.json"); msgs = [Msg(1, "قدیمی")]; c = FakeClient(msgs)
     run = lambda: asyncio.run(poll.process_source(c, b, st, Ent(), tempfile.mkdtemp()))
     run(); msgs.append(Msg(2, text)); run()
     return b, poll.STATS["story_unchecked"], poll.STATS["story_unchecked_shadow"]
-_gate = poll.apply_gate
+_gate, _aag = poll.apply_gate, poll.apply_analyst_and_gate
 b, on_n, sh_n = pipeline("on", lambda t: 3);      assert b.sent == [] and on_n == 1                                      # ماجرای شلوغ + AI ناموجود: ارسال نمی‌شود
 b, on_n, sh_n = pipeline("on", lambda t: 1);      assert len(b.sent) == 1 and on_n == 0                                  # ماجرا هنوز خلوت: ارسال
 b, on_n, sh_n = pipeline("on", lambda t: 3, imp=4); assert len(b.sent) == 1 and on_n == 0                                # AI اهمیت داد (بررسی شده): ارسال
@@ -143,12 +145,13 @@ async def sem_by_text(reason, sig, t, state):
     if "شلوغ" in t: poll.STORY_META["n"] = 5
     return reason, False
 async def gate_none(t, state): poll.GATE_IMP["v"] = None; return None
-poll.apply_semantic, poll.apply_gate = sem_by_text, gate_none
+async def ai_none(t, sig, state, olds): poll.GATE_IMP["v"] = None; return None, False
+poll.apply_semantic, poll.apply_gate, poll.apply_analyst_and_gate = sem_by_text, gate_none, ai_none
 b, st = FakeBale(), State(tempfile.mkdtemp() + "/s.json"); msgs = [Msg(1, "قدیمی")]; c = FakeClient(msgs)
 run = lambda: asyncio.run(poll.process_source(c, b, st, Ent(), tempfile.mkdtemp()))
 run(); msgs.append(Msg(2, "فوری: حادثه شلوغ در شیراز ۴ مصدوم")); run(); msgs.append(Msg(3, "فوری: انفجار تازه در کرج ۲ کشته")); run()
 assert len(b.sent) == 1 and "کرج" in b.sent[0], b.sent
-poll.apply_gate = _gate
+poll.apply_gate, poll.apply_analyst_and_gate = _gate, _aag
 
 # ---------------------------------------------------------------- brain_remember: متادیتای ماجرا فقط وقتی فعال است و فقط برای غیرِ زودهنگام
 import admin_brain
