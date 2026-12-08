@@ -145,6 +145,12 @@ _PROMO_TAIL += [
     re.compile(r"(?:🤖|📥).{0,60}(?:downloader|دانلودر)|media\s*downloader", re.I),                  # تبلیغ رباتِ دانلودر
     re.compile(r"^.{1,60}[:：][\W_]*$"),                                                          # برچسبِ بی‌لینک («📌 کانال ...:» که لینکش حذف شد): خطِ آخرِ خبر هرگز با «:» تمام نمی‌شود
 ]
+# خط‌هایی که «هر جای پیام» حذف می‌شوند (نه فقط انتها): قالبِ ثابتِ سرویسِ بازنشر که وسطِ پیام هم می‌آید (مثلاً «متنِ اصلی ← یادداشتِ بازنشر ← برچسبِ ترجمه ← ترجمه‌ی فارسی»).
+# عمداً تنگ‌اند: خطی که «کاملاً» داخلِ [ ] است و «via/از طریق + یک نام» دارد؛ و برچسبِ ماشینیِ ترجمه. هیچ نامِ منبعی در الگو نیست.
+_PROMO_ANYWHERE = [
+    re.compile(r"^\s*\[[^\[\]]{0,160}(?:\bvia\b|از طریق)\s*[^\[\]]{0,160}\]\s*$", re.I),
+    re.compile(r"^[\W_]*(?:ترجمه[ ‌]+(?:خودکار|ماشینی)(?:[ ‌]+(?:فارسی|به[ ‌]+فارسی))?|auto[ -]?translat(?:ed|ion)(?:[ ]+(?:to|into)[ ]+persian)?)[\W_]*$", re.I),
+]
 _TAIL_MAX_LINES = 4
 _extra_cache = {"src": None, "pats": []}
 
@@ -165,6 +171,12 @@ def _extra_tail_patterns():
                 pass
         _extra_cache.update(src=src, pats=pats)
     return _extra_cache["pats"]
+
+
+def strip_promo_lines(text):
+    """خط‌های قالبِ ثابتِ سرویسِ بازنشر را از «هر جای» پیام حذف می‌کند و فاصله‌های خالیِ اضافه را جمع می‌کند."""
+    lines = [l for l in (text or "").split("\n") if not any(p.search(_norm(l.strip())) for p in _PROMO_ANYWHERE)]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def strip_promo_tail(text):
@@ -227,4 +239,4 @@ def clean_text(text, names=(), blocklist=()):
         lines.append(new)
     out = "\n".join(lines)
     out = re.sub(r"\n{3,}", "\n\n", out)
-    return strip_promo_tail(out.strip())
+    return strip_promo_tail(strip_promo_lines(out.strip()))
