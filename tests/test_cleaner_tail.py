@@ -40,6 +40,25 @@ assert cm("خبر\nعضو کانال ما شوید") == "خبر\nعضو کانا
 assert clean_text("خبر\n" + BAIT) == "خبر"
 assert strip_promo_tail("") == "" and strip_promo_tail(None) == ""
 
+# ---- یادداشتِ بازنشر «وسطِ» پیام (قالب: متنِ اصلی ← [یادداشت] ← برچسبِ ترجمه ← ترجمه‌ی فارسی)؛ از تولید: ۲۹ از ۵۹ پیامِ یک منبع دقیقاً این‌طور بود
+MID = ("11:14 Local time / 0744Z\nMissile launch from Nariman, Qeshm, toward the Persian Gulf.\nHormozgan Province, Iran\n\n"
+       "[Delayed Post via SomeService · 120-second delay]\n\nترجمه خودکار فارسی\n\n۱۱:۱۴ به وقت محلی / 0744Z\nشلیک موشک از نریمان، قشم")
+out = cm(MID)
+assert "via" not in out.lower() and "SomeService" not in out and "ترجمه خودکار" not in out and "120-second" not in out, out
+assert out.startswith("11:14 Local time") and out.endswith("شلیک موشک از نریمان، قشم") and "Hormozgan Province, Iran" in out and "\n\n\n" not in out   # محتوا کامل و بدون فاصله‌ی اضافه
+for note in ("[Delayed Post via X · 120-second delay]", "[Posted with delay via X]", "[پست با تأخیر از طریق سرویس · تأخیر ۱۲۰ ثانیه‌ای]", "[انتشار از طریق X]", "[  Via X  ]"):
+    assert cm("بالا\n" + note + "\nپایین") == "بالا\nپایین", note                                              # وسط
+    assert cm("بالا\n\n" + note) == "بالا" and cm(note + "\nپایین") == "پایین", note                       # انتها و ابتدا
+for label in ("ترجمه خودکار فارسی", "ترجمه ماشینی", "ترجمه خودکار", "Auto translated", "auto-translation", "🔤 ترجمه خودکار فارسی", "ترجمه‌خودکار"):
+    assert cm("الف\n" + label + "\nب") == "الف\nب", label
+# مثبت کاذب: خبر واقعی هرگز حذف نمی‌شود
+for real in ("[ویدئو] حمله به پایگاه", "[فوری] تأخیر در پروازها", "[1] طبق گزارش از طریق منابع محلی", "پرواز از طریق ترکیه انجام شد", "گزارش از طریق خبرنگار ما در تهران",
+             "او via ایمیل پیام داد", "[Reuters] قیمت نفت بالا رفت", "ترجمه‌ی این قطعنامه به فارسی منتشر شد", "ترجمه خودکار فارسی در گوگل بهتر شده است", "[توضیح: عکس از آرشیو است]",
+             "رد پیام از طریق [سامانه] بررسی شد"):
+    assert cm("خبر\n" + real + "\nادامه") == "خبر\n" + real + "\nادامه", real
+assert cm("الف\nترجمه‌ی خودکار\nب") == "الف\nترجمه‌ی خودکار\nب"                                              # شکلِ «ترجمه‌ی ...» مرزِ شناخته‌شده؛ برچسبِ واقعیِ منبع نیست و عمداً دست‌نخورده می‌ماند
+assert cm("[Delayed Post via X]") == "" and cm("ترجمه خودکار فارسی") == ""                                      # کل پیام فقط همین: تهی (رد می‌شود)
+
 # ---- الگوهای اضافه‌ی کاربر (TAIL_PATTERNS): عبارتی که الگوهای داخلی نمی‌گیرند
 ODD = "ما را در اینستاگرام دنبال کنید"
 assert cm("خبر\n" + ODD) == "خبر\n" + ODD                                                  # بدون الگوی کاربر: دست‌نخورده
