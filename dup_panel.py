@@ -5,11 +5,12 @@
 متن کوتاه‌شده‌ی چند تصمیم اخیر (فقط در RAM همین اجرا) هم برای ادمین نشان داده می‌شود. خروجی HTML است (parse_mode پنل).
 """
 import html
+import os
 import time
 
 import dup_manager as dm
 
-KINDS = ("dm", "dmx", "dmr")
+KINDS = ("dm", "dmx", "dmr", "dmc")
 SHOW = 6
 
 _OUT = {"sent": "ارسال شد", "failed": "ارسال ناموفق", "restored": "بازیابی و ارسال شد", "restore_unconfirmed": "بازیابی: نتیجه نامشخص"}
@@ -156,6 +157,33 @@ def explain(state, rec_id, mgr=None):
     return "\n".join(lines)
 
 
+def council_page(panel):
+    """صفحه‌ی «شورا»: تنظیمات فعلیِ لایه‌ها، سرویس‌های AI (مدل‌های NVIDIA و ...) و آمارِ همکاری‌شان. فقط خواندنی؛ فقط عدد/برچسب."""
+    import settings
+    try:
+        snap = panel.project_fn() or {}
+    except Exception:  # noqa: BLE001
+        snap = {}
+    t = snap.get("totals") or {}
+    mode = lambda k, dflt: (os.environ.get(k, "").strip().lower() or dflt)
+    provs = snap.get("ai_providers") or []
+    good = [p["name"] for p in provs if p.get("ok")]
+    bad = [p["name"] for p in provs if not p.get("ok")]
+    lines = ["<b>🧠 شورای ضدتکرار</b> (نظر همه‌ی لایه‌ها)",
+             f"AI: <b>{esc(mode('AI_MODE', 'on'))}</b> | دروازه: <b>{esc(mode('AI_GATE', 'on'))}</b> | ماجرا: <b>{esc(settings.STORY_MODE)}</b> | "
+             f"تحلیل‌گر: <b>{esc(mode('ANALYST_MODE', 'on'))}</b> | شورا: <b>{'on' if settings.COUNCIL else 'off'}</b>",
+             f"معنایی: <b>{esc(mode('SEMANTIC_MODE', 'on'))}</b> | موتور واژگانی: <b>{esc(settings.DEDUPE_ENGINE)}</b> | حافظه‌ی چندروزه: <b>{esc(mode('ADMIN_BRAIN', 'off'))}</b> | "
+             f"مدیر تکراری: <b>{esc(mode('DUP_MANAGER', 'shadow'))}</b>",
+             f"سیاست: حداقل اهمیت {settings.MIN_IMPORTANCE} | سقف ساعتی {settings.MAX_PER_HOUR} | حذف بی‌ربط: {'بله' if settings.DROP_NOT_NEWSWORTHY else 'خیر'} | "
+             f"تأیید مستقل ≥ {settings.DUP_SOLO_SIM}",
+             f"سرویس‌های AI سالم ({len(good)}): " + (esc("، ".join(good)) if good else "—") + (f"\nناسالم: {esc('، '.join(bad))}" if bad else ""),
+             f"تحلیل‌ها: {t.get('analyst_calls', 0)} | با سیگنال شورا: {t.get('council_hints', 0)} | حذف تأییدشده: {t.get('analyst_veto_confirmed', 0)} | "
+             f"ردشده توسط نظر دوم: {t.get('analyst_veto_overruled', 0)}",
+             f"تأیید مستقل (بدون نظر دوم): {t.get('council_solo_confirm', 0)} | تکراری: {t.get('duplicate', 0)} | ادامه‌ی ماجرا: {t.get('story_followup', 0)} | "
+             f"بی‌ربط: {t.get('not_newsworthy', 0)} | کم‌اهمیت: {t.get('low_importance', 0)}"]
+    return "\n".join(lines)
+
+
 def page(panel, parts):
     """(text, keyboard) برای کلیدهای dm / dm:<u|d|j|h> / dmx:<id> / dmr:<id>."""
     state, now = panel.state, panel.clock()
@@ -165,6 +193,8 @@ def page(panel, parts):
         r = next((x for x in _log(state) if x.get("id") == rid), None)
         kb = [[btn("♻️ بازیابی", "dmr:" + rid)]] if r and restorable(r, _queued(state)) else []
         return explain(state, rid, getattr(panel, "dup_mgr", None)), kb + [_nav([btn("↩️ تاریخچه", "dm:h")])]
+    if kind == "dmc":
+        return council_page(panel), [_nav([btn("📊 مدیریت پیام‌ها", "dm")])]
     if kind == "dmr":
         ok, msg = dm.request_restore(state, rid)
         if ok and getattr(panel, "wake", None):
@@ -181,5 +211,6 @@ def page(panel, parts):
     mgr = getattr(panel, "dup_mgr", None)
     info = mgr.status_info() if mgr is not None else None
     kb = [[btn("♻️ تکراری‌های ردشده", "dm:d"), btn("🔄 تکمیلی‌ها", "dm:u")],
-          [btn("🚫 همه‌ی ردشده‌ها", "dm:j"), btn("🕘 تاریخچه و دلایل", "dm:h")]]
+          [btn("🚫 همه‌ی ردشده‌ها", "dm:j"), btn("🕘 تاریخچه و دلایل", "dm:h")],
+          [btn("🧠 شورا", "dmc")]]
     return overview(state, now, totals, info), kb + [_nav()]

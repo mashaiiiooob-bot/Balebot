@@ -6,6 +6,7 @@
 import json
 import os
 import re
+import threading
 import time
 
 from collections import deque
@@ -250,13 +251,13 @@ class Provider:
         return _verdict(out) if status == 200 else None
 
 
-    def analyze(self, text, olds, terms, state):
+    def analyze(self, text, olds, terms, state, hints=""):
         """تحلیل کامل در یک بار خواندن (متن کامل + نزدیک‌ترین خبرهای قبلی). خروجی: دیکشنری معتبر یا None."""
         state.data["ai"][self.name] += 1
         state.dirty = True
         self._last = time.monotonic()
         prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])) + "".join(f"OLD {i}: {_cut(_sanitize(t), 700)}\n" for i, t in enumerate(olds, 1))
-                  + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
+                  + (f"\n{hints[:900]}\n" if hints else "") + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
         old_max, self.max_out = self.max_out, 360
         try:
             status, out = self._run(prompt)
@@ -418,8 +419,107 @@ class DeepSeek(OpenAICompat):
     prefer, fallback_model = ("deepseek-chat",), "deepseek-chat"
 
 
+class _NvBudget:
+    """سقف نرخِ «مشترک» بین همه‌ی مدل‌های NVIDIA: سقف برای کلید است نه برای هر مدل."""
+
+    def __init__(self, rpm):
+        self.rpm = rpm
+        self.win = deque()
+        self.lock = threading.Lock()
+        self.blocked_until = 0.0
+
+    def used(self):
+        with self.lock:
+            now = time.monotonic()
+            while self.win and now - self.win[0] >= 60.0:
+                self.win.popleft()
+            return len(self.win)
+
+    def stamp(self):
+        with self.lock:
+            self.win.append(time.monotonic())
+
+    def ok(self):
+        return time.monotonic() >= self.blocked_until and self.used() < self.rpm
+
+
+class Nvidia(OpenAICompat):
+    """NVIDIA NIM (build.nvidia.com): API سازگار با OpenAI، با «چند مدل».
+    - AI.init همه‌ی مدل‌های چتِ لیست‌شده را پیدا می‌کند (حداکثر NVIDIA_MODELS_MAX، پیش‌فرض ۱۰؛ یا فهرست دستی NVIDIA_MODELS) و برای هر کدام
+      یک سرویس می‌سازد؛ درخواست‌ها بینشان می‌چرخد و «نظر دوم» همیشه از مدلِ دیگری است.
+    - سقف نرخ (پیش‌فرض ۳۸ در دقیقه، NVIDIA_RPM) برای مجموعِ همه‌ی مدل‌هاست. NVIDIA_MULTI=off: فقط یک مدل (NVIDIA_MODEL یا پیش‌فرض)."""
+    name, family, base, min_interval, default_limit = "nvidia", "nvidia", "https://integrate.api.nvidia.com/v1", 1.6, 50000
+    prefer = ("llama-3.3-70b-instruct", "llama-3.1-nemotron-70b", "llama-3.1-nemotron-ultra", "llama-3.1-70b-instruct", "llama-4", "qwen",
+              "mistral-large", "mixtral", "deepseek", "gemma", "llama-3.1-8b", "mistral")
+    fallback_model = "meta/llama-3.3-70b-instruct"
+    NOT_CHAT = re.compile(r"embed|rerank|reward|guard|safety|vila|neva|vision|vlm|[-_]vl\b|clip|paligemma|kosmos|fuyu|parse|retriev|bge|e5-|"
+                          r"riva|tts|asr|whisper|canary|parakeet|diffusion|sdxl|flux|cosmos|genmol|molmim|esm|alphafold|diffdock|evo2|"
+                          r"code|starcoder|usdcode|translate|nemoretriever|moderation|topic-control|content-safety", re.I)
+
+    def __init__(self, key, model=None, budget=None):
+        super().__init__(key)
+        try:
+            self.rpm = max(1, int(os.environ.get("NVIDIA_RPM", "") or 38))
+        except ValueError:
+            self.rpm = 38
+        self.min_interval = 60.0 / self.rpm
+        self.budget = budget or _NvBudget(self.rpm)
+        self.model_fixed = model
+        if model:
+            self.model = model
+            self.name = "nvidia_" + re.sub(r"[^a-z0-9]+", "_", model.lower()).strip("_")[:48]
+
+    @property
+    def _win(self):
+        return self.budget.win
+
+    def used(self):
+        """تعداد درخواست‌های ۶۰ ثانیه‌ی اخیرِ «همه‌ی مدل‌های» این کلید."""
+        return self.budget.used()
+
+    def ready(self, state):
+        return super().ready(state) and self.budget.ok()
+
+    def _generate(self, text):
+        self.budget.stamp()
+        return super()._generate(text)
+
+    def _block_after_429(self):
+        hint = self._retry_hint
+        super()._block_after_429()
+        # ۴۲۹ معمولاً سقفِ کلید است: همه‌ی مدل‌ها کوتاه صبر کنند تا درخواستِ بی‌فایده نرود
+        self.budget.blocked_until = max(self.budget.blocked_until, time.monotonic() + min(20.0, max(3.0, (hint or 5.0))))
+
+    def discover(self):
+        """فهرست مدل‌های چتِ قابل‌استفاده (رتبه‌بندی‌شده). NVIDIA_MODELS (کاما/خط جدید) اولویت دارد."""
+        manual = [m.strip() for m in re.split(r"[,\n]", os.environ.get("NVIDIA_MODELS", "")) if m.strip()]
+        if manual:
+            return list(dict.fromkeys(manual))
+        try:
+            cap = int(os.environ.get("NVIDIA_MODELS_MAX", "") or 10)
+        except ValueError:
+            cap = 10
+        r = requests.get(f"{self.base}/models", headers={"Authorization": f"Bearer {self.key}"}, timeout=20)
+        if r.status_code != 200:
+            return []
+        ids = [m.get("id", "") for m in r.json().get("data", []) if m.get("id")]
+        ids = sorted({i for i in ids if not self.NOT_CHAT.search(i)})
+        rank = lambda i: next((k for k, w in enumerate(self.prefer) if w in i.lower()), len(self.prefer))
+        return sorted(ids, key=lambda i: (rank(i), i))[:max(1, cap)]
+
+    def init(self):
+        if self.model_fixed:                 # نمونه‌ی «یک مدل»: فقط آزمونِ همان مدل (فهرست‌گیری در discover انجام شده)
+            self.listed = []
+            Provider.init(self)
+            return
+        want = os.environ.get("NVIDIA_MODEL", "").strip()
+        if want:
+            self.prefer = (want,) + tuple(self.prefer)
+        super().init()
+
+
 # ترتیب بر اساس مقایسه‌ی واقعی: Groq سریع‌ترین و بدون رد اشتباه، سپس Gemini، سپس Cloudflare (کندتر، حساس‌تر)
-ORDER = [(Groq, "GROQ_API_KEY"), (Gemini, "GEMINI_API_KEY"), (Cloudflare, "CLOUDFLARE_API_TOKEN"),
+ORDER = [(Nvidia, "NVIDIA_API_KEY"), (Groq, "GROQ_API_KEY"), (Gemini, "GEMINI_API_KEY"), (Cloudflare, "CLOUDFLARE_API_TOKEN"),
          (Cerebras, "CEREBRAS_API_KEY"), (Mistral, "MISTRAL_API_KEY"), (OpenRouter, "OPENROUTER_API_KEY"),
          (DeepSeek, "DEEPSEEK_API_KEY")]
 
@@ -435,16 +535,49 @@ class AI:
         if not self.providers:
             self.mode = "off"
         self.stats = {}
+        self._rr = 0
         gate = (os.environ.get("AI_GATE", "") or "shadow").strip().lower()
         self.gate = gate if gate in ("off", "shadow", "on") else "shadow"
         self.failed = []
 
     TRANSIENT = ("http_0", "http_408", "http_410", "http_429", "http_500", "http_502", "http_503", "http_504", "bad_json")
 
+    def _expand_nvidia(self):
+        """سرویس NVIDIA را به «یک سرویس برای هر مدل» تبدیل می‌کند (سقف نرخ مشترک). اگر کمتر از ۲ مدل پیدا شد، همان یکی می‌ماند."""
+        if os.environ.get("NVIDIA_MULTI", "on").strip().lower() in ("0", "off", "false", "no") or os.environ.get("NVIDIA_MODEL", "").strip():
+            return
+        out = []
+        for p in self.providers:
+            if isinstance(p, Nvidia) and not p.model_fixed:
+                try:
+                    ids = p.discover()
+                except Exception:                      # noqa: BLE001
+                    ids = []
+                if len(ids) >= 2:
+                    out += [Nvidia(p.key, model=m, budget=p.budget) for m in ids]
+                    continue
+            out.append(p)
+        self.providers = out
+
+    def _order(self):
+        """ترتیبِ امتحانِ سرویس‌ها؛ مدل‌های NVIDIA به‌نوبت می‌چرخند (هر فراخوانی یک جابه‌جایی)، بقیه سر جایشان."""
+        group = [i for i, p in enumerate(self.providers) if getattr(p, "family", None) == "nvidia"]
+        if len(group) < 2:
+            return list(self.providers)
+        k = self._rr % len(group)
+        self._rr += 1
+        members = [self.providers[i] for i in group]
+        members = members[k:] + members[:k]
+        out = list(self.providers)
+        for i, p in zip(group, members):
+            out[i] = p
+        return out
+
     def init(self, retries=3, wait=4):
         """خطای موقتی (۵۰۳، ۴۲۹، شبکه) در شروع نباید سرویس را برای کل اجرا حذف کند: چند بار دوباره تلاش."""
+        self._expand_nvidia()
         for p in self.providers:
-            for attempt in range(retries):
+            for attempt in range(1 if getattr(p, "model_fixed", None) else retries):
                 p.init()
                 if p.ok or p.probe not in self.TRANSIENT:
                     break
@@ -466,7 +599,7 @@ class AI:
                     back.append(p.name)
         if back:
             rank = {c.name: i for i, (c, _) in enumerate(ORDER)}
-            self.providers.sort(key=lambda p: rank.get(p.name, 99))
+            self.providers.sort(key=lambda p: rank.get(getattr(p, "family", p.name), 99))
             if self.mode == "off" and (self.providers):
                 self.mode = (os.environ.get("AI_MODE", "") or "shadow").strip().lower()
                 self.mode = self.mode if self.mode in ("off", "shadow", "on") else "shadow"
@@ -490,7 +623,7 @@ class AI:
             q = lambda f: round(lat[min(len(lat) - 1, int(len(lat) * f))]) if lat else None
             out[p.name] = {"avg_tokens_per_call": round(p.tokens / p.tok_n) if p.tok_n else None, "tokens_seen": p.tokens,
                            "provider_ratelimit": p.rl, "calls": p.calls, "ok": p.okc, "err": p.errc,
-                           "err_rate": round(p.errc / p.calls, 3) if p.calls else None, "p50_ms": q(0.5), "p95_ms": q(0.95)}
+                           "err_rate": round(p.errc / p.calls, 3) if p.calls else None, "rpm_60s": p.used() if hasattr(p, "used") else None, "p50_ms": q(0.5), "p95_ms": q(0.95)}
         return out
 
     def bench_gate(self, text, terms, state):
@@ -501,12 +634,14 @@ class AI:
                 res[p.name] = p.gate(text, terms[:120], state)
         return res
 
-    def analyze(self, text, olds, terms, state, exclude=()):
+    supports_hints = True      # poll فقط به AIای hints می‌دهد که این پرچم را دارد
+
+    def analyze(self, text, olds, terms, state, exclude=(), hints=""):
         """اولین سرویس سالمِ خارج از exclude تحلیل می‌کند. خروجی: (نتیجه | None, نام سرویس | None)."""
-        for p in self.providers:
+        for p in self._order():
             if p.name in exclude or not p.ready(state):
                 continue
-            res = p.analyze(text, olds, terms, state)
+            res = p.analyze(text, olds, terms, state, hints) if hints else p.analyze(text, olds, terms, state)
             if res is None:
                 self._count(f"{p.name}_error")
                 continue
@@ -519,7 +654,7 @@ class AI:
 
     def judge_gate(self, text, terms, state):
         """اولین سرویس سالم جواب می‌دهد؛ خروجی (banned, ad) یا None."""
-        for p in self.providers:
+        for p in self._order():
             if not p.ready(state):
                 continue
             v = p.gate(text, terms[:120], state)
@@ -537,7 +672,7 @@ class AI:
         """True = تکراری، False = تازه، None = نامعلوم. در حالت vote فقط اگر هر دو «تکراری» بگویند، True."""
         need = 2 if self.strategy == "vote" else 1
         verdicts = []
-        for p in self.providers:
+        for p in self._order():
             if len(verdicts) >= need:
                 break
             if not p.ready(state):

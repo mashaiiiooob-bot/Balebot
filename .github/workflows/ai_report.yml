@@ -29,6 +29,13 @@ jobs:
       - name: Ask each AI for its own status report
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+          NVIDIA_RPM: ${{ vars.NVIDIA_RPM }}
+          NVIDIA_MODELS: ${{ vars.NVIDIA_MODELS }}
+          NVIDIA_MODELS_MAX: ${{ vars.NVIDIA_MODELS_MAX }}
+          NVIDIA_MULTI: ${{ vars.NVIDIA_MULTI }}
+          AI_LIMIT_NVIDIA: ${{ vars.AI_LIMIT_NVIDIA }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

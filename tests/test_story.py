@@ -63,16 +63,17 @@ class FakeAIC:
     def can_analyze(s, state, exclude=()): return True if not exclude else s.second != "none"
     def analyze(s, text, olds, terms, state, exclude=()):
         s.calls.append(bool(exclude)); return ((s.first, "p1") if not exclude else (s.second, "p2"))
-def an(first, second="none", mode="on"):
+def an(first, second="none", mode="on", c=0.9):
     settings.STORY_MODE = mode; poll.ANALYST["on"] = True; poll.AIC = FakeAIC(first, second)
-    poll.SEM["olds"] = ["old one", "old two"]; poll.SEM["c"] = 0.9; poll.STORY_META.update(n=0, fu="", of=0)
+    poll.SEM["olds"] = ["old one", "old two"]; poll.SEM["c"] = c; poll.STORY_META.update(n=0, fu="", of=0)
     for k in ("story_followup", "story_followup_shadow", "analyst_veto_confirmed", "analyst_veto_overruled"): poll.STATS[k] = 0
     st = State(tempfile.mkdtemp() + "/s.json")
     return asyncio.run(poll.apply_analyst(None, signature("متن"), "متن", st))
 assert an(mk(1, "repeat"), mk(1, "commentary")) == ("story_followup", True) and poll.STATS["analyst_veto_confirmed"] == 1   # دو سرویس موافق: حذف
 assert poll.STORY_META["of"] == 1 and poll.STORY_META["fu"] == "repeat"
 assert an(mk(1, "repeat"), mk(1, "development")) == (None, True) and poll.STATS["analyst_veto_overruled"] == 1             # نظر دوم مخالف: ارسال
-assert an(mk(1, "repeat"), "none") == (None, True)                                                                         # نظر دوم نیست: ارسال
+assert an(mk(1, "repeat"), "none", c=0.5) == (None, True)                                                                         # نظر دوم نیست: ارسال
+assert an(mk(1, "repeat"), "none", c=0.9) == ("story_followup", True)                                                      # نظر دوم نیست ولی embedding هم تأیید می‌کند: حذف
 assert an(mk(1, "repeat", 5), mk(1, "repeat", 5)) == (None, True)                                                          # اهمیت ۵: ارسال
 assert an(mk(1, "development"), mk(1, "development")) == (None, True)                                                      # تحولِ تازه: ارسال
 assert an(mk(0, ""), mk(0, "")) == (None, True)                                                                            # ماجرای جدید: ارسال

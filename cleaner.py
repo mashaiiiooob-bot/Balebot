@@ -152,6 +152,23 @@ _PROMO_ANYWHERE = [
     re.compile(r"^[\W_]*(?:ترجمه[ ‌]+(?:خودکار|ماشینی)(?:[ ‌]+(?:فارسی|به[ ‌]+فارسی))?|auto[ -]?translat(?:ed|ion)(?:[ ]+(?:to|into)[ ]+persian)?)[\W_]*$", re.I),
 ]
 _TAIL_MAX_LINES = 4
+
+# برچسبِ یتیمِ «کانال» که «چسبیده به انتهای همان خط» می‌آید («... در آن کشور/🚨کانال 🚨»): یا بعد از جداکننده‌ی / \\ |،
+# یا با نماد/ایموجی در «هر دو طرفِ» واژه. «عبور از کانال» یا «کانال سوئز» (بدون این قالب‌ها) دست نمی‌خورد.
+_SYM = r"[^\w\s.,،؛:;!?()\[\]{}«»\"'“”‘’\-–—/\\|<>=+*&%$#@~^]"
+_LBL = r"(?:کانال|چنل|channel)"
+_INLINE_LABEL = [
+    re.compile(rf"\s*[/\\|]+\s*{_SYM}*\s*{_LBL}\s*{_SYM}*\s*$", re.I),
+    re.compile(rf"(?:\s|^|[\"“”/\\|]){_SYM}+\s*{_LBL}\s*{_SYM}+\s*$", re.I),
+]
+
+
+def strip_inline_label(line):
+    """برچسبِ «کانال» چسبیده به انتهای خط را حذف می‌کند؛ خطِ بدون چنین برچسبی همان‌طور برمی‌گردد."""
+    out = line
+    for p in _INLINE_LABEL:
+        out = p.sub("", out).rstrip()
+    return out
 _extra_cache = {"src": None, "pats": []}
 
 
@@ -188,6 +205,12 @@ def strip_promo_tail(text):
         last = lines[-1].strip()
         if not last:
             lines.pop()
+            continue
+        cut = strip_inline_label(last)
+        if cut != last:                                   # «.../🚨کانال 🚨»: فقط برچسب بریده می‌شود، متن خبر می‌ماند
+            lines[-1] = cut
+            if not cut:
+                removed += 1                              # خطِ کاملاً برچسب: زیر سقفِ _TAIL_MAX_LINES حساب می‌شود
             continue
         if not any(p.search(_norm(last)) for p in pats):
             break

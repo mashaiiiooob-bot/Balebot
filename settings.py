@@ -55,6 +55,9 @@ DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی م
 DEFER_MAX_QUEUE = int(_get("DEFER_MAX_QUEUE", "25"))      # گنجایش صف؛ سرریز = حذف کم‌اهمیت‌ترین
 MIN_IMPORTANCE = int(_get("MIN_IMPORTANCE", "4"))   # ۱ تا ۵؛ پیام کم‌اهمیت‌تر از این ارسال نمی‌شود (۰ = خاموش)
 DEDUPE_ENGINE = _get("DEDUPE_ENGINE", "v2").lower()   # v2 = وزن IDF + لنگر مکان/عدد؛ v1 = روش قبلی
+DROP_NOT_NEWSWORTHY = _get("DROP_NOT_NEWSWORTHY", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # پیامِ «غیرخبری/بی‌ربط» به نظر تحلیل‌گر ارسال نمی‌شود
+DUP_SOLO_SIM = float(_get("DUP_SOLO_SIM", "0.80"))   # وقتی نظر دومِ AI نیست: «تکراری» فقط با تأییدِ شباهتِ معنایی ≥ این مقدار حذف می‌شود
+COUNCIL = _get("COUNCIL", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # شورا: نظر بقیه‌ی لایه‌ها به تحلیل‌گر داده می‌شود و در تأیید حذف رأی مستقل است
 AUDIT_PER_DAY = int(_get("AUDIT_PER_DAY", "40"))   # تعداد نمونه‌ی پیام‌های ردشده‌ی قوانین که هوش مصنوعی برای ممیزی می‌خواند
 MAX_FILE_MB = 45
 MAX_FAILS = 5

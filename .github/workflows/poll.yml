@@ -67,9 +67,12 @@ jobs:
           BLOCKLIST: ${{ secrets.BLOCKLIST }}
           DROP_WORDS: ${{ secrets.DROP_WORDS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          AI_MODE: ${{ secrets.AI_MODE }}
+          DROP_NOT_NEWSWORTHY: ${{ vars.DROP_NOT_NEWSWORTHY }}
+          COUNCIL: ${{ vars.COUNCIL }}
+          DUP_SOLO_SIM: ${{ vars.DUP_SOLO_SIM }}
+          AI_MODE: ${{ secrets.AI_MODE || 'on' }}
           AI_STRATEGY: ${{ secrets.AI_STRATEGY }}
-          AI_GATE: ${{ secrets.AI_GATE }}
+          AI_GATE: ${{ secrets.AI_GATE || 'on' }}
           MIN_IMPORTANCE: ${{ vars.MIN_IMPORTANCE }}
           DEDUPE_ENGINE: ${{ vars.DEDUPE_ENGINE }}
           SEMANTIC_MODE: ${{ vars.SEMANTIC_MODE }}
@@ -83,7 +86,7 @@ jobs:
           DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
           DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
           DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
-          STORY_MODE: ${{ vars.STORY_MODE }}
+          STORY_MODE: ${{ vars.STORY_MODE || 'on' }}
           STORY_SIM: ${{ vars.STORY_SIM }}
           STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
           STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
@@ -115,6 +118,13 @@ jobs:
           BRAIN_RETENTION_DAYS: ${{ vars.BRAIN_RETENTION_DAYS }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+          NVIDIA_RPM: ${{ vars.NVIDIA_RPM }}
+          NVIDIA_MODELS: ${{ vars.NVIDIA_MODELS }}
+          NVIDIA_MODELS_MAX: ${{ vars.NVIDIA_MODELS_MAX }}
+          NVIDIA_MULTI: ${{ vars.NVIDIA_MULTI }}
+          AI_LIMIT_NVIDIA: ${{ vars.AI_LIMIT_NVIDIA }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}

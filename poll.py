@@ -37,6 +37,7 @@ from telegram_out import FanoutBale, TelegramLane
 import tg_panel
 import supa_sink
 import tail_learn
+import council
 import admin_brain
 import dup_manager # [dup_manager]
 
@@ -46,7 +47,7 @@ log = logging.getLogger("balebot")
 # شمارنده‌های بی‌نام (فقط عدد) برای عیب‌یابی؛ در status.json نوشته می‌شود
 STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "duplicate": 0, "sent": 0, "failed": 0,
          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
-         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
+         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
          "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0}
 AIC = None
 ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
@@ -211,6 +212,7 @@ async def apply_semantic(reason, sig, text, state):
     """تصمیم معنایی. خروجی: (reason, decided). decided=False یعنی نظری نداد (به روش واژگانی/AI برگرد)."""
     SEM["vec"], SEM["top"] = None, None
     SEM["olds"], SEM["c"] = [], None
+    SEM["rules"] = reason                    # نظر قوانین برای شورا
     emb = SEM["emb"]
     if SEM["mode"] == "off" or emb is None or not emb.provider or reason not in (None, "duplicate"):
         return reason, False
@@ -312,6 +314,8 @@ def analysis_verdict(res):
         return "ai_ad"
     if res["same_event_as"] > 0 and not res["adds_new_info"]:
         return "duplicate"
+    if settings.DROP_NOT_NEWSWORTHY and res.get("newsworthy") is False:
+        return "not_newsworthy"
     if settings.MIN_IMPORTANCE and res["importance"] < settings.MIN_IMPORTANCE:
         return "low_importance"
     return None
@@ -322,10 +326,52 @@ def story_followup(res):
     return bool((res.get("story_of") or 0) > 0 and res.get("follow_up") in ("repeat", "commentary") and res["importance"] < 5)
 
 
-def veto_confirmed(verdict, second):
-    """نظر دوم: حذف فقط با توافق. اگر نظر دوم در دسترس نباشد: ممنوع/تبلیغ/کم‌اهمیت پذیرفته می‌شود، ولی «تکراری» نه (پیام تازه نباید حذف شود)."""
+def _council_ops(olds):
+    """نظر همه‌ی لایه‌ها برای همین پیام (فقط عدد/برچسب)."""
+    if not settings.COUNCIL:
+        return []
+    try:
+        lo, hi = SEM["cal"].thresholds()[:2]
+        now = time.time()
+        return council.gather(rules=SEM.get("rules"), sem_c=(SEM["c"] if olds and list(olds) == list(SEM.get("olds") or []) else None), thr=(lo, hi),
+                              story_n=STORY_META.get("n", 0), sent_hour=sum(1 for t in SENT_TS if now - t < 3600),
+                              max_hour=settings.MAX_PER_HOUR, min_imp=settings.MIN_IMPORTANCE)
+    except Exception:                                   # noqa: BLE001  شورا هرگز مسیر اصلی را مختل نمی‌کند
+        return []
+
+
+def _analyze(text, olds, state, exclude=(), ops=()):
+    """AIC.analyze با «سیگنال‌های سیستم» (فقط اگر AI پشتیبانی کند)؛ نظر دوم هم همان سیگنال‌ها را می‌بیند."""
+    args = [text, olds, settings.DROP_WORDS, state] + ([exclude] if exclude else [])
+    hints = council.render(ops) if ops else ""
+    if hints and getattr(AIC, "supports_hints", False):
+        STATS["council_hints"] = STATS.get("council_hints", 0) + 1
+        return AIC.analyze(*args, hints=hints)
+    return AIC.analyze(*args)
+
+
+def _veto(verdict, second, olds, ops):
+    """veto_confirmed + شمارنده‌ی «تأییدِ مستقل» (وقتی نظر دوم نیست و لایه‌ی دیگری تأیید کرده)."""
+    ok = veto_confirmed(verdict, second, _solo_sim(olds), council.support(ops) if ops else 0)
+    if ok and second is None and verdict in ("duplicate", "story_followup"):
+        STATS["council_solo_confirm"] = STATS.get("council_solo_confirm", 0) + 1
+    return ok
+
+
+def _solo_sim(olds):
+    """شباهتِ معنایی‌ای که برای همین فهرستِ olds محاسبه شده (وگرنه None)."""
+    return SEM["c"] if (SEM.get("c") is not None and olds and list(olds) == list(SEM.get("olds") or [])) else None
+
+
+def veto_confirmed(verdict, second, sem_c=None, support=0):
+    """نظر دوم: حذف فقط با توافق. اگر نظر دوم در دسترس نباشد: ممنوع/تبلیغ/کم‌اهمیت پذیرفته می‌شود، ولی «تکراری» فقط وقتی که
+    شباهتِ معنایی (embedding) هم آن را تأیید کند (sem_c ≥ DUP_SOLO_SIM): دو سیگنالِ مستقل = تأیید. وگرنه پیام تازه حذف نمی‌شود."""
     if second is None:
-        return verdict not in ("duplicate", "story_followup")      # پیام تازه بدون نظر دوم حذف نمی‌شود
+        if verdict in ("duplicate", "story_followup"):
+            return (sem_c is not None and sem_c >= settings.DUP_SOLO_SIM) or support >= 1
+        return True
+    if verdict == "not_newsworthy":
+        return second.get("newsworthy") is False
     if verdict == "story_followup":
         return story_followup(second)
     if verdict == "ai_banned":
@@ -350,7 +396,8 @@ async def apply_analyst(reason, sig, text, state):
         STATS["ai_skipped"] += 1
         return reason, False
     olds = list(SEM["olds"]) or ([c[2]["text"] for c in ai_candidates(sig, time.time(), state)] if reason == "duplicate" else [])
-    res, first = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state)
+    ops = _council_ops(olds)
+    res, first = await asyncio.to_thread(_analyze, text, olds, state, (), ops)
     if res is None:
         STATS["analyst_errors"] += 1
         return reason, False
@@ -372,8 +419,8 @@ async def apply_analyst(reason, sig, text, state):
         return None, True
     second = None
     if AIC.can_analyze(state, (first,)):
-        second, _ = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state, (first,))
-    if veto_confirmed(verdict, second):
+        second, _ = await asyncio.to_thread(_analyze, text, olds, state, (first,), ops)
+    if _veto(verdict, second, olds, ops):
         STATS["analyst_veto_confirmed"] += 1
         return verdict, True
     STATS["analyst_veto_overruled"] += 1
@@ -697,7 +744,8 @@ async def apply_analyst_and_gate(text, sig, state, olds):
     async def run_analyst():
         if not analyst_enabled:
             return None, False
-        res, first = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state)
+        ops = _council_ops(olds)
+        res, first = await asyncio.to_thread(_analyze, text, olds, state, (), ops)
         if res is None:
             STATS["analyst_errors"] += 1
             return None, False
@@ -720,8 +768,8 @@ async def apply_analyst_and_gate(text, sig, state, olds):
         # نظر دوم برای تأیید veto
         second = None
         if AIC.can_analyze(state, (first,)):
-            second, _ = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state, (first,))
-        if veto_confirmed(verdict, second):
+            second, _ = await asyncio.to_thread(_analyze, text, olds, state, (first,), ops)
+        if _veto(verdict, second, olds, ops):
             STATS["analyst_veto_confirmed"] += 1
             return verdict, True
         STATS["analyst_veto_overruled"] += 1
