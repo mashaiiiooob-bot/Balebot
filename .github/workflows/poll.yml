@@ -68,6 +68,10 @@ jobs:
           DROP_WORDS: ${{ secrets.DROP_WORDS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DROP_NOT_NEWSWORTHY: ${{ vars.DROP_NOT_NEWSWORTHY }}
+          ROUNDTABLE: ${{ vars.ROUNDTABLE }}
+          ROUNDTABLE_SIZE: ${{ vars.ROUNDTABLE_SIZE }}
+          ROUNDTABLE_MIN: ${{ vars.ROUNDTABLE_MIN }}
+          ROUNDTABLE_TIMEOUT: ${{ vars.ROUNDTABLE_TIMEOUT }}
           COUNCIL: ${{ vars.COUNCIL }}
           DUP_SOLO_SIM: ${{ vars.DUP_SOLO_SIM }}
           AI_MODE: ${{ secrets.AI_MODE || 'on' }}
@@ -121,6 +125,7 @@ jobs:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
           NVIDIA_RPM: ${{ vars.NVIDIA_RPM }}
+          NEWS_GATE: ${{ vars.NEWS_GATE }}
           CHANNEL_TOPIC: ${{ vars.CHANNEL_TOPIC }}
           NVIDIA_MODELS: ${{ vars.NVIDIA_MODELS }}
           NVIDIA_MODELS_MAX: ${{ vars.NVIDIA_MODELS_MAX }}

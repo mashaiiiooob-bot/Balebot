@@ -39,3 +39,34 @@ def render(ops):
 def support(ops):
     """چند لایه‌ی «غیر-LLM» می‌گویند تکراری است (قوانین، معنایی)؟"""
     return sum(1 for o in ops if o["layer"] in ("rules", "semantic") and o["stance"] == DUP)
+
+
+def table(results, verdict_of):
+    """میز گرد: results = [(نام مدل، نتیجه‌ی تحلیل)]؛ verdict_of(res) = None (ارسال) یا کد دلیل حذف.
+    تصمیم = رأی «اکثریت قاطع» پاسخ‌دهندگان (بیش از نصف)؛ تساوی یا پراکندگی = ارسال (پیام خبری با اختلاف نظر حذف نمی‌شود).
+    «تکراری» و «ادامه‌ی ماجرا» یک دسته‌اند («پوشش‌داده‌شده») و نوعِ برنده‌ی آن دسته انتخاب می‌شود.
+    اهمیت = میانه‌ی بالاییِ نظرها (در تردید به نفعِ ارسال)."""
+    from collections import Counter
+    covered = ("duplicate", "story_followup")
+    votes = [(name, res, verdict_of(res)) for name, res in results]
+    n = len(votes)
+    cnt = Counter(("covered" if v in covered else v) for _, _, v in votes if v)
+    winner = None
+    if cnt:
+        label, k = cnt.most_common(1)[0]
+        if k * 2 > n:
+            winner = label
+    verdict = winner
+    if winner == "covered":
+        d = sum(1 for _, _, v in votes if v == "duplicate")
+        s = sum(1 for _, _, v in votes if v == "story_followup")
+        verdict = "duplicate" if d >= s else "story_followup"
+    if verdict:
+        pick = next((r for _, r, v in votes if v == verdict or (winner == "covered" and v in covered)), votes[0][1])
+    else:
+        pick = next((r for _, r, v in votes if v is None), votes[0][1])
+    res = dict(pick)
+    imps = sorted(r.get("importance", 3) for _, r, _ in votes)
+    res["importance"] = imps[n // 2]
+    return {"res": res, "verdict": verdict, "n": n, "names": [name for name, _, _ in votes],
+            "votes": {name: v for name, _, v in votes}, "split": bool(cnt) and verdict is None}

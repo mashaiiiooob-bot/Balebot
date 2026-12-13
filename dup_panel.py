@@ -180,7 +180,10 @@ def council_page(panel):
              f"تحلیل‌ها: {t.get('analyst_calls', 0)} | با سیگنال شورا: {t.get('council_hints', 0)} | حذف تأییدشده: {t.get('analyst_veto_confirmed', 0)} | "
              f"ردشده توسط نظر دوم: {t.get('analyst_veto_overruled', 0)}",
              f"تأیید مستقل (بدون نظر دوم): {t.get('council_solo_confirm', 0)} | تکراری: {t.get('duplicate', 0)} | ادامه‌ی ماجرا: {t.get('story_followup', 0)} | "
-             f"بی‌ربط: {t.get('not_newsworthy', 0)} | کم‌اهمیت: {t.get('low_importance', 0)}"]
+             f"بی‌ربط: {t.get('not_newsworthy', 0)} | کم‌اهمیت: {t.get('low_importance', 0)}",
+             f"میز گرد ({'on' if settings.ROUNDTABLE else 'off'}، اعضا: {'همه' if not settings.ROUNDTABLE_SIZE else settings.ROUNDTABLE_SIZE}): تشکیل‌شده {t.get('table_runs', 0)} | "
+             f"میانگین اعضا {round(t.get('table_members', 0) / t.get('table_runs', 1), 1) if t.get('table_runs') else 0} | بدون اکثریت قاطع (ارسال): {t.get('table_split', 0)} | "
+             f"برگشت به تک‌مدل: {t.get('table_fallback', 0)}"]
     return "\n".join(lines)
 
 

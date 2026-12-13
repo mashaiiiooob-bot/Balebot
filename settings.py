@@ -57,7 +57,13 @@ MIN_IMPORTANCE = int(_get("MIN_IMPORTANCE", "4"))   # ۱ تا ۵؛ پیام کم
 DEDUPE_ENGINE = _get("DEDUPE_ENGINE", "v2").lower()   # v2 = وزن IDF + لنگر مکان/عدد؛ v1 = روش قبلی
 DROP_NOT_NEWSWORTHY = _get("DROP_NOT_NEWSWORTHY", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # پیامِ «غیرخبری/بی‌ربط» به نظر تحلیل‌گر ارسال نمی‌شود
 DUP_SOLO_SIM = float(_get("DUP_SOLO_SIM", "0.80"))   # وقتی نظر دومِ AI نیست: «تکراری» فقط با تأییدِ شباهتِ معنایی ≥ این مقدار حذف می‌شود
-CHANNEL_TOPIC = _get("CHANNEL_TOPIC", "") or "breaking political, military, security and economic news (Iran, the region and the world)"   # موضوع کانال؛ هرچه بیرون از آن باشد «بی‌ربط» است
+CHANNEL_TOPIC = _get("CHANNEL_TOPIC", "") or "general news of every kind (politics, military and security, economy and markets, society, accidents and disasters, sports results, science and technology, health, culture); only junk is excluded"   # موضوع کانال؛ پیش‌فرض: هر خبرِ واقعی، فقط چرت‌وپرت حذف شود
+NEWS_GATE = _get("NEWS_GATE", "ai").lower()   # ai: وقتی AI روشن است پیامِ بدون «کلمه‌ی خبری» رد نمی‌شود و AI قضاوت می‌کند؛ keywords: رفتار قبلی
+ROUNDTABLE = _get("ROUNDTABLE", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # میز گرد: چند مدل هم‌زمان نظر می‌دهند و اکثریت تصمیم می‌گیرد
+_rt = _get("ROUNDTABLE_SIZE", "5").lower()
+ROUNDTABLE_SIZE = 0 if _rt in ("all", "0", "همه") else max(2, int(_rt)) if _rt.isdigit() else 5     # 0 = همه‌ی مدل‌های در دسترس
+ROUNDTABLE_MIN = max(2, int(_get("ROUNDTABLE_MIN", "2") or 2))      # کمتر از این پاسخ‌دهنده ⇒ مسیر قدیمی (تک‌مدل + نظر دوم)
+ROUNDTABLE_TIMEOUT = float(_get("ROUNDTABLE_TIMEOUT", "40") or 40)
 COUNCIL = _get("COUNCIL", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # شورا: نظر بقیه‌ی لایه‌ها به تحلیل‌گر داده می‌شود و در تأیید حذف رأی مستقل است
 AUDIT_PER_DAY = int(_get("AUDIT_PER_DAY", "40"))   # تعداد نمونه‌ی پیام‌های ردشده‌ی قوانین که هوش مصنوعی برای ممیزی می‌خواند
 MAX_FILE_MB = 45

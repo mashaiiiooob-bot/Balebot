@@ -5,6 +5,7 @@
 - کلیدها هرگز لاگ یا ذخیره نمی‌شوند."""
 import json
 import os
+import concurrent.futures
 import re
 import threading
 import time
@@ -74,17 +75,18 @@ _STORY_SCHEMA = '"adds_new_info": true|false, "story_of": 0, "follow_up": "repea
 
 
 def _topic_rules():
-    """موضوع کانال + تعریف «بی‌ربط»: فقط هنگام ساخت پرامپت اضافه می‌شود (قالب‌ها بدون تغییر می‌مانند)."""
+    """موضوع کانال + تعریف «چرت‌وپرت»: فقط هنگام ساخت پرامپت اضافه می‌شود (قالب‌ها بدون تغییر می‌مانند)."""
     try:
         import settings
         topic = settings.CHANNEL_TOPIC
     except Exception:                                           # noqa: BLE001
-        topic = "breaking political, military, security and economic news"
+        topic = "genuine news of every kind"
     return (f"CHANNEL TOPIC: {topic}\n"
-            "Anything unrelated to this topic is NOT news for this channel: entertainment, celebrity/sports gossip, lifestyle, religion/quotes/greetings, jokes/memes, "
-            "quizzes, contests, general-knowledge or trivia competitions, giveaways/lotteries, engagement bait (like/comment/share/forward requests), and any promotion "
-            "(products, services, courses, channels, bots, apps, betting, crypto/forex signals). Treat contests/quizzes/giveaways and promotions as ad=true, and any "
-            "off-topic message as newsworthy=false with importance=1.\n")
+            "Judge relevance by this topic and be GENEROUS: when the topic is broad, any genuine news report of any domain is on-topic, and a report must not get a low "
+            "importance merely because it is outside politics or war. Whatever the topic, the following is junk and is NOT news: contests, quizzes, general-knowledge or "
+            "trivia competitions, giveaways/lotteries, engagement bait (like/comment/share/forward requests), promotions of products/services/courses/channels/bots/apps/betting/"
+            "crypto or forex signals, spam, greetings, quotes, jokes, memes and pure chit-chat. Treat contests/quizzes/giveaways and promotions as ad=true, and any junk or "
+            "clearly off-topic message as newsworthy=false with importance=1.\n")
 
 
 def analyst_prompt(story=None):
@@ -662,6 +664,62 @@ class AI:
             self._count(f"{p.name}_analyst_ok")
             return res, p.name
         return None, None
+
+    supports_table = True       # میز گرد (analyze_table) در دسترس است
+
+    def table_members(self, state, size=0):
+        """اعضای میز گرد: سرویس‌های آماده، «بین خانواده‌ها به‌نوبت» (تا یک خانواده میز را پر نکند) و در NVIDIA تا سقفِ بودجه‌ی نرخِ باقی‌مانده."""
+        fam = {}
+        for p in self._order():
+            if p.ready(state):
+                fam.setdefault(getattr(p, "family", p.name), []).append(p)
+        left = {}
+        members = []
+        while fam and (not size or len(members) < size):
+            for k in list(fam):
+                p = fam[k].pop(0)
+                if not fam[k]:
+                    del fam[k]
+                b = getattr(p, "budget", None)
+                if b is not None:
+                    left.setdefault(id(b), b.rpm - b.used())
+                    if left[id(b)] <= 0:
+                        continue
+                    left[id(b)] -= 1
+                members.append(p)
+                if size and len(members) >= size:
+                    break
+        return members
+
+    def table_ready(self, state, size=0, need=2):
+        return self.mode != "off" and len(self.table_members(state, size)) >= need
+
+    def analyze_table(self, text, olds, terms, state, hints="", size=0, timeout=40.0):
+        """همه‌ی اعضای میز «هم‌زمان» تحلیل می‌کنند. خروجی: [(نام، نتیجه)] فقط پاسخ‌دهنده‌های سالم؛ عضو کند از timeout بیشتر معطل نمی‌کند."""
+        members = self.table_members(state, size)
+        if not members:
+            return []
+        ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(members))
+        futs = {ex.submit((lambda q: q.analyze(text, olds, terms, state, hints) if hints else q.analyze(text, olds, terms, state)), p): p for p in members}
+        done, _ = concurrent.futures.wait(futs, timeout=timeout)
+        ex.shutdown(wait=False, cancel_futures=True)
+        out = []
+        for f in done:
+            p = futs[f]
+            try:
+                res = f.result()
+            except Exception:                              # noqa: BLE001
+                res = None
+            if res is None:
+                self._count(f"{p.name}_error")
+            else:
+                self._count(f"{p.name}_analyst_ok")
+                out.append((p.name, res))
+        for f, p in futs.items():
+            if f not in done:
+                self._count(f"{p.name}_error")
+        out.sort(key=lambda x: [q.name for q in members].index(x[0]))
+        return out
 
     def can_analyze(self, state, exclude=()):
         return self.mode != "off" and any(p.ready(state) for p in self.providers if p.name not in exclude)

@@ -47,7 +47,7 @@ log = logging.getLogger("balebot")
 # شمارنده‌های بی‌نام (فقط عدد) برای عیب‌یابی؛ در status.json نوشته می‌شود
 STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "contest": 0, "duplicate": 0, "sent": 0, "failed": 0,
          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
-         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
+         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "table_runs": 0, "table_members": 0, "table_split": 0, "table_fallback": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
          "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0}
 AIC = None
 ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
@@ -358,6 +358,33 @@ def _veto(verdict, second, olds, ops):
     return ok
 
 
+def _member_verdict(res):
+    """رأی یک عضو میز از روی تحلیلش: None = ارسال؛ وگرنه کد دلیل حذف (ادامه‌ی ماجرا فقط وقتی STORY_MODE=on)."""
+    v = analysis_verdict(res)
+    if v is None and story_followup(res) and settings.STORY_MODE == "on":
+        v = "story_followup"
+    return v
+
+
+async def _analyze_or_table(text, olds, state, ops):
+    """(res, first, tbl): اگر میز گرد تشکیل شد (≥ ROUNDTABLE_MIN پاسخ‌دهنده) tbl = نتیجه‌ی رأی‌گیری؛ وگرنه مسیر قدیمی (تک‌مدل) و tbl=None."""
+    if settings.ROUNDTABLE and getattr(AIC, "supports_table", False):
+        hints = council.render(ops) if ops else ""
+        members = await asyncio.to_thread(AIC.analyze_table, text, olds, settings.DROP_WORDS, state, hints, settings.ROUNDTABLE_SIZE, settings.ROUNDTABLE_TIMEOUT)
+        if len(members) >= settings.ROUNDTABLE_MIN:
+            tbl = council.table(members, _member_verdict)
+            STATS["table_runs"] = STATS.get("table_runs", 0) + 1
+            STATS["table_members"] = STATS.get("table_members", 0) + tbl["n"]
+            if tbl["split"]:
+                STATS["table_split"] = STATS.get("table_split", 0) + 1      # بعضی حذف می‌خواستند ولی اکثریتِ قاطع نبود ⇒ ارسال
+            return tbl["res"], tbl["names"][0], tbl
+        STATS["table_fallback"] = STATS.get("table_fallback", 0) + 1
+        if len(members) == 1:                                               # همان یک پاسخ، «نظر اول» می‌شود (نظر دوم از مدل دیگر)
+            return members[0][1], members[0][0], None
+    res, first = await asyncio.to_thread(_analyze, text, olds, state, (), ops)
+    return res, first, None
+
+
 def _solo_sim(olds):
     """شباهتِ معنایی‌ای که برای همین فهرستِ olds محاسبه شده (وگرنه None)."""
     return SEM["c"] if (SEM.get("c") is not None and olds and list(olds) == list(SEM.get("olds") or [])) else None
@@ -397,7 +424,7 @@ async def apply_analyst(reason, sig, text, state):
         return reason, False
     olds = list(SEM["olds"]) or ([c[2]["text"] for c in ai_candidates(sig, time.time(), state)] if reason == "duplicate" else [])
     ops = _council_ops(olds)
-    res, first = await asyncio.to_thread(_analyze, text, olds, state, (), ops)
+    res, first, tbl = await _analyze_or_table(text, olds, state, ops)
     if res is None:
         STATS["analyst_errors"] += 1
         return reason, False
@@ -413,10 +440,15 @@ async def apply_analyst(reason, sig, text, state):
             verdict = "story_followup"          # تکرار/تفسیرِ همان ماجرا (با تأیید نظر دوم حذف می‌شود)
         elif settings.STORY_MODE == "shadow":
             STATS["story_followup_shadow"] += 1
+    if tbl is not None:
+        verdict = tbl["verdict"]                # رأی اکثریتِ قاطعِ میز گرد (None = ارسال)
     if verdict is None:
         if reason == "duplicate":
             STATS["analyst_rescued"] += 1
         return None, True
+    if tbl is not None:                         # اکثریت خودش تأییدِ مستقل است؛ نظر دوم لازم نیست
+        STATS["analyst_veto_confirmed"] += 1
+        return verdict, True
     second = None
     if AIC.can_analyze(state, (first,)):
         second, _ = await asyncio.to_thread(_analyze, text, olds, state, (first,), ops)
@@ -732,6 +764,11 @@ async def apply_analyst_and_gate(text, sig, state, olds):
     if not analyst_enabled and not gate_enabled:
         return None, False
 
+    table_on = bool(analyst_enabled and settings.ROUNDTABLE and getattr(AIC, "table_ready", None)
+                    and AIC.table_ready(state, settings.ROUNDTABLE_SIZE, settings.ROUNDTABLE_MIN))
+    if table_on:
+        gate_enabled = False      # میز گرد همان کار دروازه (ممنوعه/تبلیغ/اهمیت) را با چند رأی انجام می‌دهد؛ درخواستِ جدا لازم نیست
+
     # صبر برای در دسترس بودن سرویس (یک‌بار برای هر دو)
     for _ in range(4):
         if AIC.allow(state):
@@ -745,7 +782,7 @@ async def apply_analyst_and_gate(text, sig, state, olds):
         if not analyst_enabled:
             return None, False
         ops = _council_ops(olds)
-        res, first = await asyncio.to_thread(_analyze, text, olds, state, (), ops)
+        res, first, tbl = await _analyze_or_table(text, olds, state, ops)
         if res is None:
             STATS["analyst_errors"] += 1
             return None, False
@@ -761,10 +798,15 @@ async def apply_analyst_and_gate(text, sig, state, olds):
                 verdict = "story_followup"
             elif settings.STORY_MODE == "shadow":
                 STATS["story_followup_shadow"] += 1
+        if tbl is not None:
+            verdict = tbl["verdict"]            # رأی اکثریتِ قاطعِ میز گرد (None = ارسال)
         if verdict is None:
             if res.get("same_event_as", 0) > 0 and not res.get("adds_new_info", True):
                 STATS["analyst_rescued"] += 1
             return None, True
+        if tbl is not None:                     # اکثریت خودش تأییدِ مستقل است؛ نظر دوم لازم نیست
+            STATS["analyst_veto_confirmed"] += 1
+            return verdict, True
         # نظر دوم برای تأیید veto
         second = None
         if AIC.can_analyze(state, (first,)):
@@ -967,7 +1009,9 @@ def classify(raw, text, state):
     if has_profanity(raw, settings.PROFANITY_MIN_LEVEL):
         return "profanity", None
     if not is_news(text):
-        return "not_news", None
+        if not (settings.NEWS_GATE == "ai" and AIC is not None and AIC.mode == "on" and AIC.gate != "off"):
+            return "not_news", None
+        STATS["news_gate_to_ai"] = STATS.get("news_gate_to_ai", 0) + 1     # بدون کلمه‌ی خبری: رد نمی‌شود؛ AI (و میز گرد) درباره‌ی ربط و چرت‌بودنش قضاوت می‌کند
     sig = signature(text)
     now = time.time()
     entries = state.recent_seen(now)
