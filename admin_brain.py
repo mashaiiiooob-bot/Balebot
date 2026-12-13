@@ -26,7 +26,7 @@ import requests
 DIMS = 1024                     # BGE-M3؛ Gemini با outputDimensionality=1024 (semantic.py)
 MODES = ("off", "shadow", "on")
 _URL = re.compile(r"(?:https?://|www\.|t\.me/|telegram\.me/)\S+", re.I)   # لینک‌ها در حافظه ذخیره نمی‌شوند (ممکن است منبع را لو بدهند)
-EARLY_REASONS = frozenset({"no_text", "emptied_by_cleaner", "ad", "dropword", "profanity", "not_news", "too_old"})
+EARLY_REASONS = frozenset({"no_text", "emptied_by_cleaner", "ad", "dropword", "profanity", "not_news", "contest", "too_old"})
 
 
 def _env_int(name, default, lo, hi):
@@ -298,7 +298,7 @@ def digest_url(admin_url=""):
 
 
 _LABELS = {"duplicate": "تکراری", "ad": "تبلیغ", "ai_ad": "تبلیغ (هوش مصنوعی)", "dropword": "کلمه‌ی ممنوعه", "ai_banned": "ممنوعه (هوش مصنوعی)",
-           "not_news": "غیرخبری", "low_importance": "کم‌اهمیت", "not_newsworthy": "بی‌ربط/غیرخبری", "rate_cap": "سقف ساعتی", "profanity": "ناسزا", "no_text": "بدون متن",
+           "not_news": "غیرخبری", "contest": "مسابقه", "low_importance": "کم‌اهمیت", "not_newsworthy": "بی‌ربط/غیرخبری", "rate_cap": "سقف ساعتی", "profanity": "ناسزا", "no_text": "بدون متن",
            "emptied_by_cleaner": "تهی‌شده پس از پاک‌سازی",
            "story_followup": "ادامه‌ی بی‌اطلاعاتِ همان ماجرا", "story_unchecked": "ماجرای شلوغِ بدون بررسی AI"}
 

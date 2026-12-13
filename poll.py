@@ -26,7 +26,7 @@ from telethon.tl.types import Channel, ChatInviteAlready, InputDialogPeer, Input
 import settings
 from bale_client import BaleClient
 from cleaner import clean_message
-from news_filter import is_news, is_ad, has_dropword
+from news_filter import is_news, is_ad, has_dropword, is_contest, looks_promotional
 from profanity import has_profanity
 from dedupe import signature, is_duplicate, is_duplicate_v1, compare as dedupe_compare, context as dedupe_context
 import ai as ai_mod
@@ -45,7 +45,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(
 log = logging.getLogger("balebot")
 
 # شمارنده‌های بی‌نام (فقط عدد) برای عیب‌یابی؛ در status.json نوشته می‌شود
-STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "duplicate": 0, "sent": 0, "failed": 0,
+STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "contest": 0, "duplicate": 0, "sent": 0, "failed": 0,
          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
          "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
          "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0}
@@ -427,7 +427,7 @@ async def apply_analyst(reason, sig, text, state):
     return None, True
 
 
-AUDIT_REASONS = ("not_news", "dropword", "ad", "profanity")
+AUDIT_REASONS = ("not_news", "dropword", "ad", "profanity", "contest")
 AUDIT_DAY = {"day": "", "n": 0}
 
 
@@ -957,6 +957,10 @@ def classify(raw, text, state):
     if not text.strip():
         return "emptied_by_cleaner", None
     if is_ad(raw) or is_ad(text):
+        return "ad", None
+    if is_contest(raw) or is_contest(text):
+        return "contest", None
+    if looks_promotional(text):                       # تبلیغِ واضح (چند نشانه‌ی تبلیغاتی)؛ فقط روی متن پاک‌سازی‌شده
         return "ad", None
     if has_dropword(raw, settings.DROP_WORDS) or has_dropword(text, settings.DROP_WORDS):  # متن خام هم چک می‌شود (اسم‌هایی که پاک‌سازی حذف می‌کند)
         return "dropword", None

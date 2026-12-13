@@ -73,6 +73,20 @@ _STORY_TASKS = (
 _STORY_SCHEMA = '"adds_new_info": true|false, "story_of": 0, "follow_up": "repeat|commentary|development"}}'
 
 
+def _topic_rules():
+    """موضوع کانال + تعریف «بی‌ربط»: فقط هنگام ساخت پرامپت اضافه می‌شود (قالب‌ها بدون تغییر می‌مانند)."""
+    try:
+        import settings
+        topic = settings.CHANNEL_TOPIC
+    except Exception:                                           # noqa: BLE001
+        topic = "breaking political, military, security and economic news"
+    return (f"CHANNEL TOPIC: {topic}\n"
+            "Anything unrelated to this topic is NOT news for this channel: entertainment, celebrity/sports gossip, lifestyle, religion/quotes/greetings, jokes/memes, "
+            "quizzes, contests, general-knowledge or trivia competitions, giveaways/lotteries, engagement bait (like/comment/share/forward requests), and any promotion "
+            "(products, services, courses, channels, bots, apps, betting, crypto/forex signals). Treat contests/quizzes/giveaways and promotions as ad=true, and any "
+            "off-topic message as newsworthy=false with importance=1.\n")
+
+
 def analyst_prompt(story=None):
     """پرامپت تحلیل‌گر؛ story=None ⇒ از متغیر محیطی STORY_MODE خوانده می‌شود."""
     if story is None:
@@ -256,7 +270,7 @@ class Provider:
         state.data["ai"][self.name] += 1
         state.dirty = True
         self._last = time.monotonic()
-        prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])) + "".join(f"OLD {i}: {_cut(_sanitize(t), 700)}\n" for i, t in enumerate(olds, 1))
+        prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])).replace("Tasks:\n", _topic_rules() + "Tasks:\n", 1) + "".join(f"OLD {i}: {_cut(_sanitize(t), 700)}\n" for i, t in enumerate(olds, 1))
                   + (f"\n{hints[:900]}\n" if hints else "") + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
         old_max, self.max_out = self.max_out, 360
         try:
@@ -272,7 +286,7 @@ class Provider:
         state.data["ai"][self.name] += 1
         state.dirty = True
         self._last = time.monotonic()
-        status, out = self._run(GATE_PROMPT.format(terms=" | ".join(terms)) + _cut(_sanitize(text), 900))
+        status, out = self._run(GATE_PROMPT.format(terms=" | ".join(terms)).replace("Also flag advertisements", _topic_rules() + "Also flag advertisements", 1) + _cut(_sanitize(text), 900))
         if status == 429:
             self._block_after_429()
         if status != 200 or not isinstance(out, dict):
