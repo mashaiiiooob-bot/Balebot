@@ -1,0 +1,900 @@
+diff --git a/.github/workflows/ai_report.yml b/.github/workflows/ai_report.yml
+index 549ea80..7e00a4d 100644
+--- a/.github/workflows/ai_report.yml
++++ b/.github/workflows/ai_report.yml
+@@ -29,6 +29,13 @@ jobs:
+       - name: Ask each AI for its own status report
+         env:
+           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
++          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
++          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
++          NVIDIA_RPM: ${{ vars.NVIDIA_RPM }}
++          NVIDIA_MODELS: ${{ vars.NVIDIA_MODELS }}
++          NVIDIA_MODELS_MAX: ${{ vars.NVIDIA_MODELS_MAX }}
++          NVIDIA_MULTI: ${{ vars.NVIDIA_MULTI }}
++          AI_LIMIT_NVIDIA: ${{ vars.AI_LIMIT_NVIDIA }}
+           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+diff --git a/.github/workflows/poll.yml b/.github/workflows/poll.yml
+index 12f6b88..6b8970e 100644
+--- a/.github/workflows/poll.yml
++++ b/.github/workflows/poll.yml
+@@ -67,9 +67,12 @@ jobs:
+           BLOCKLIST: ${{ secrets.BLOCKLIST }}
+           DROP_WORDS: ${{ secrets.DROP_WORDS }}
+           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+-          AI_MODE: ${{ secrets.AI_MODE }}
++          DROP_NOT_NEWSWORTHY: ${{ vars.DROP_NOT_NEWSWORTHY }}
++          COUNCIL: ${{ vars.COUNCIL }}
++          DUP_SOLO_SIM: ${{ vars.DUP_SOLO_SIM }}
++          AI_MODE: ${{ secrets.AI_MODE || 'on' }}
+           AI_STRATEGY: ${{ secrets.AI_STRATEGY }}
+-          AI_GATE: ${{ secrets.AI_GATE }}
++          AI_GATE: ${{ secrets.AI_GATE || 'on' }}
+           MIN_IMPORTANCE: ${{ vars.MIN_IMPORTANCE }}
+           DEDUPE_ENGINE: ${{ vars.DEDUPE_ENGINE }}
+           SEMANTIC_MODE: ${{ vars.SEMANTIC_MODE }}
+@@ -83,7 +86,7 @@ jobs:
+           DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
+           DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
+           DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
+-          STORY_MODE: ${{ vars.STORY_MODE }}
++          STORY_MODE: ${{ vars.STORY_MODE || 'on' }}
+           STORY_SIM: ${{ vars.STORY_SIM }}
+           STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
+           STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
+@@ -115,6 +118,13 @@ jobs:
+           BRAIN_RETENTION_DAYS: ${{ vars.BRAIN_RETENTION_DAYS }}
+           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
++          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
++          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
++          NVIDIA_RPM: ${{ vars.NVIDIA_RPM }}
++          NVIDIA_MODELS: ${{ vars.NVIDIA_MODELS }}
++          NVIDIA_MODELS_MAX: ${{ vars.NVIDIA_MODELS_MAX }}
++          NVIDIA_MULTI: ${{ vars.NVIDIA_MULTI }}
++          AI_LIMIT_NVIDIA: ${{ vars.AI_LIMIT_NVIDIA }}
+           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+diff --git a/README.md b/README.md
+index bdeb8ca..7fe8e3f 100644
+--- a/README.md
++++ b/README.md
+@@ -79,3 +79,24 @@ API ID و API HASH را از my.telegram.org بگیر. خروجی را فقط د
+ 3. **یادگیریِ خودکارِ امضای هر منبع** (`tail_learn.py`): خطِ آخری که در «۳ پیامِ متفاوتِ» یک منبع تکرار شود (تا دو خطِ آخر؛ عددها نرمال می‌شوند) امضای آن منبع است و از پیام‌های بعدی حذف می‌شود؛ بدون ثبتِ دستی. در `state` **فقط هش** نگه‌داری می‌شود (شاخه‌ی state عمومی است). ۲ پیامِ اول هر امضای تازه نشت می‌کنند. خاموش: `TAIL_LEARN=off`؛ حداقل: `TAIL_LEARN_MIN`.
+ 4. **کلمه‌های پیش‌فرضِ ممنوعه**: کوییز/کویز/quiz، «اطلاعات عمومی»، و شرط‌بندی (شرط بندی، «بت» به‌صورت واژه‌ی کامل، bet، 1xbet، winkobet، وینکوبت، کازینو، اسلات). «جایزه»، «پیش‌بینی» و «ضریب» عمداً نیستند (خبر واقعی هم هستند).
+ 
++
++## NVIDIA NIM (سرویس هوش مصنوعی اصلی؛ چند مدل)
++- Secret با نام `NVIDIA_API_KEY` را اضافه کن. در شروع، همه‌ی مدل‌های **چتِ** لیست‌شده‌ی NVIDIA پیدا می‌شوند (embedding، بینایی، guard، reward، کد و صوت کنار گذاشته می‌شوند)، هر کدام جداگانه آزمایش می‌شوند و فقط سالم‌ها می‌مانند.
++- درخواست‌ها بین مدل‌ها **می‌چرخد**؛ «نظر دوم» تحلیل‌گر همیشه از **مدلِ دیگری** است (پس حتی با یک کلید هم تأییدِ مستقل داریم).
++- سقف نرخ (پیش‌فرض **۳۸ در دقیقه**، `NVIDIA_RPM`) برای **مجموعِ همه‌ی مدل‌ها** است، چون سقفِ NVIDIA برای کلید است نه هر مدل. ۴۲۹ روی یک مدل، کوتاه‌مدت همه را نگه می‌دارد.
++- Variableهای اختیاری: `NVIDIA_MODELS_MAX` (حداکثر تعداد مدل، پیش‌فرض ۱۰)، `NVIDIA_MODELS` (فهرست دستیِ مدل‌ها، با کاما یا خط جدید؛ جای کشف خودکار را می‌گیرد)، `NVIDIA_MULTI=off` یا `NVIDIA_MODEL=<مدل>` (فقط یک مدل)، `AI_LIMIT_NVIDIA` (سقف روزانه‌ی هر مدل).
++- هر مدل با نامِ `nvidia_<مدل>` در status دیده می‌شود و `rpm_60s` مصرفِ ۶۰ ثانیه‌ی اخیرِ کل کلید را نشان می‌دهد.
++
++## ضدتکرار معنایی به‌عنوان وظیفه‌ی اصلی
++- پیش‌فرض‌های workflow حالا `AI_MODE=on`، `AI_GATE=on` و `STORY_MODE=on` هستند (با Secret/Variable هم‌نام قابل تغییرند؛ `shadow` یا `off` بگذار تا قبلی برگردد).
++- هر پیام تازه توسط تحلیل‌گر (NVIDIA اول) با خبرهای قبلی سنجیده می‌شود: «همان رویداد/ماجرا» بدون واقعیت تازه = حذف.
++- **نظر دوم نبود** (مثلاً فقط کلید NVIDIA داری): «تکراری» فقط وقتی حذف می‌شود که شباهت معنایی (embedding) هم ≥ `DUP_SOLO_SIM` (پیش‌فرض ۰٫۸۰) باشد؛ دو سیگنال مستقل = تأیید.
++- **پیام بی‌ربط:** اگر تحلیل‌گر پیام را «غیرخبری» بداند، ارسال نمی‌شود (دلیل `not_newsworthy`؛ خاموش‌کردن: `DROP_NOT_NEWSWORTHY=off`). کنار آن `MIN_IMPORTANCE` (پیش‌فرض ۴) همچنان کم‌اهمیت‌ها را حذف می‌کند.
++- برچسب «کانال» چسبیده به انتهای خط (`... در آن کشور/🚨کانال 🚨`) حذف می‌شود؛ «عبور از کانال» یا «کانال سوئز» دست نمی‌خورد.
++
++## شورا: نظر همه‌ی لایه‌ها (`council.py`، پیش‌فرض روشن؛ خاموش: `COUNCIL=off`)
++تحلیل‌گر اصلی (NVIDIA و بقیه‌ی AIها) تنها تصمیم نمی‌گیرد؛ نظر لایه‌های دیگر را هم می‌داند:
++- **قوانین** (موتور واژگانی v2: تکراری/نه)، **معنایی** (شباهت embedding با آستانه‌های کالیبره)، **ماجرا** (چند پست از همین ماجرا)، **سقف ساعتی** و **سیاست** (`MIN_IMPORTANCE`) به‌صورت «سیگنال‌های سیستم» (فقط عدد و برچسب، بدون متن پیام) در پرامپتِ تحلیل‌گر و نظر دوم می‌آیند.
++- در تأییدِ حذفِ «تکراری»: اگر نظر دومِ AI نباشد، حذف فقط وقتی انجام می‌شود که حداقل یک لایه‌ی غیر-LLM (قوانین یا معنایی) هم موافق باشد؛ دو سیگنالِ مستقل. وگرنه پیام ارسال می‌شود.
++- پنل تلگرام: مدیریت پیام‌ها ← «🧠 شورا»: تنظیمات فعلی لایه‌ها، سرویس‌های AI سالم (مدل‌های NVIDIA) و آمار همکاری آن‌ها.
++- با `DUP_MANAGER=on` همچنان مدیر تکراری حرف آخر را (محافظه‌کارانه) می‌زند؛ شورا جایگزین آن نیست.
+diff --git a/admin_brain.py b/admin_brain.py
+index 718d2aa..5e6f2ac 100644
+--- a/admin_brain.py
++++ b/admin_brain.py
+@@ -298,7 +298,7 @@ def digest_url(admin_url=""):
+ 
+ 
+ _LABELS = {"duplicate": "تکراری", "ad": "تبلیغ", "ai_ad": "تبلیغ (هوش مصنوعی)", "dropword": "کلمه‌ی ممنوعه", "ai_banned": "ممنوعه (هوش مصنوعی)",
+-           "not_news": "غیرخبری", "low_importance": "کم‌اهمیت", "rate_cap": "سقف ساعتی", "profanity": "ناسزا", "no_text": "بدون متن",
++           "not_news": "غیرخبری", "low_importance": "کم‌اهمیت", "not_newsworthy": "بی‌ربط/غیرخبری", "rate_cap": "سقف ساعتی", "profanity": "ناسزا", "no_text": "بدون متن",
+            "emptied_by_cleaner": "تهی‌شده پس از پاک‌سازی",
+            "story_followup": "ادامه‌ی بی‌اطلاعاتِ همان ماجرا", "story_unchecked": "ماجرای شلوغِ بدون بررسی AI"}
+ 
+diff --git a/ai.py b/ai.py
+index dec01f9..7ba7871 100644
+--- a/ai.py
++++ b/ai.py
+@@ -6,6 +6,7 @@
+ import json
+ import os
+ import re
++import threading
+ import time
+ 
+ from collections import deque
+@@ -250,13 +251,13 @@ class Provider:
+         return _verdict(out) if status == 200 else None
+ 
+ 
+-    def analyze(self, text, olds, terms, state):
++    def analyze(self, text, olds, terms, state, hints=""):
+         """تحلیل کامل در یک بار خواندن (متن کامل + نزدیک‌ترین خبرهای قبلی). خروجی: دیکشنری معتبر یا None."""
+         state.data["ai"][self.name] += 1
+         state.dirty = True
+         self._last = time.monotonic()
+         prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])) + "".join(f"OLD {i}: {_cut(_sanitize(t), 700)}\n" for i, t in enumerate(olds, 1))
+-                  + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
++                  + (f"\n{hints[:900]}\n" if hints else "") + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
+         old_max, self.max_out = self.max_out, 360
+         try:
+             status, out = self._run(prompt)
+@@ -418,8 +419,107 @@ class DeepSeek(OpenAICompat):
+     prefer, fallback_model = ("deepseek-chat",), "deepseek-chat"
+ 
+ 
++class _NvBudget:
++    """سقف نرخِ «مشترک» بین همه‌ی مدل‌های NVIDIA: سقف برای کلید است نه برای هر مدل."""
++
++    def __init__(self, rpm):
++        self.rpm = rpm
++        self.win = deque()
++        self.lock = threading.Lock()
++        self.blocked_until = 0.0
++
++    def used(self):
++        with self.lock:
++            now = time.monotonic()
++            while self.win and now - self.win[0] >= 60.0:
++                self.win.popleft()
++            return len(self.win)
++
++    def stamp(self):
++        with self.lock:
++            self.win.append(time.monotonic())
++
++    def ok(self):
++        return time.monotonic() >= self.blocked_until and self.used() < self.rpm
++
++
++class Nvidia(OpenAICompat):
++    """NVIDIA NIM (build.nvidia.com): API سازگار با OpenAI، با «چند مدل».
++    - AI.init همه‌ی مدل‌های چتِ لیست‌شده را پیدا می‌کند (حداکثر NVIDIA_MODELS_MAX، پیش‌فرض ۱۰؛ یا فهرست دستی NVIDIA_MODELS) و برای هر کدام
++      یک سرویس می‌سازد؛ درخواست‌ها بینشان می‌چرخد و «نظر دوم» همیشه از مدلِ دیگری است.
++    - سقف نرخ (پیش‌فرض ۳۸ در دقیقه، NVIDIA_RPM) برای مجموعِ همه‌ی مدل‌هاست. NVIDIA_MULTI=off: فقط یک مدل (NVIDIA_MODEL یا پیش‌فرض)."""
++    name, family, base, min_interval, default_limit = "nvidia", "nvidia", "https://integrate.api.nvidia.com/v1", 1.6, 50000
++    prefer = ("llama-3.3-70b-instruct", "llama-3.1-nemotron-70b", "llama-3.1-nemotron-ultra", "llama-3.1-70b-instruct", "llama-4", "qwen",
++              "mistral-large", "mixtral", "deepseek", "gemma", "llama-3.1-8b", "mistral")
++    fallback_model = "meta/llama-3.3-70b-instruct"
++    NOT_CHAT = re.compile(r"embed|rerank|reward|guard|safety|vila|neva|vision|vlm|[-_]vl\b|clip|paligemma|kosmos|fuyu|parse|retriev|bge|e5-|"
++                          r"riva|tts|asr|whisper|canary|parakeet|diffusion|sdxl|flux|cosmos|genmol|molmim|esm|alphafold|diffdock|evo2|"
++                          r"code|starcoder|usdcode|translate|nemoretriever|moderation|topic-control|content-safety", re.I)
++
++    def __init__(self, key, model=None, budget=None):
++        super().__init__(key)
++        try:
++            self.rpm = max(1, int(os.environ.get("NVIDIA_RPM", "") or 38))
++        except ValueError:
++            self.rpm = 38
++        self.min_interval = 60.0 / self.rpm
++        self.budget = budget or _NvBudget(self.rpm)
++        self.model_fixed = model
++        if model:
++            self.model = model
++            self.name = "nvidia_" + re.sub(r"[^a-z0-9]+", "_", model.lower()).strip("_")[:48]
++
++    @property
++    def _win(self):
++        return self.budget.win
++
++    def used(self):
++        """تعداد درخواست‌های ۶۰ ثانیه‌ی اخیرِ «همه‌ی مدل‌های» این کلید."""
++        return self.budget.used()
++
++    def ready(self, state):
++        return super().ready(state) and self.budget.ok()
++
++    def _generate(self, text):
++        self.budget.stamp()
++        return super()._generate(text)
++
++    def _block_after_429(self):
++        hint = self._retry_hint
++        super()._block_after_429()
++        # ۴۲۹ معمولاً سقفِ کلید است: همه‌ی مدل‌ها کوتاه صبر کنند تا درخواستِ بی‌فایده نرود
++        self.budget.blocked_until = max(self.budget.blocked_until, time.monotonic() + min(20.0, max(3.0, (hint or 5.0))))
++
++    def discover(self):
++        """فهرست مدل‌های چتِ قابل‌استفاده (رتبه‌بندی‌شده). NVIDIA_MODELS (کاما/خط جدید) اولویت دارد."""
++        manual = [m.strip() for m in re.split(r"[,\n]", os.environ.get("NVIDIA_MODELS", "")) if m.strip()]
++        if manual:
++            return list(dict.fromkeys(manual))
++        try:
++            cap = int(os.environ.get("NVIDIA_MODELS_MAX", "") or 10)
++        except ValueError:
++            cap = 10
++        r = requests.get(f"{self.base}/models", headers={"Authorization": f"Bearer {self.key}"}, timeout=20)
++        if r.status_code != 200:
++            return []
++        ids = [m.get("id", "") for m in r.json().get("data", []) if m.get("id")]
++        ids = sorted({i for i in ids if not self.NOT_CHAT.search(i)})
++        rank = lambda i: next((k for k, w in enumerate(self.prefer) if w in i.lower()), len(self.prefer))
++        return sorted(ids, key=lambda i: (rank(i), i))[:max(1, cap)]
++
++    def init(self):
++        if self.model_fixed:                 # نمونه‌ی «یک مدل»: فقط آزمونِ همان مدل (فهرست‌گیری در discover انجام شده)
++            self.listed = []
++            Provider.init(self)
++            return
++        want = os.environ.get("NVIDIA_MODEL", "").strip()
++        if want:
++            self.prefer = (want,) + tuple(self.prefer)
++        super().init()
++
++
+ # ترتیب بر اساس مقایسه‌ی واقعی: Groq سریع‌ترین و بدون رد اشتباه، سپس Gemini، سپس Cloudflare (کندتر، حساس‌تر)
+-ORDER = [(Groq, "GROQ_API_KEY"), (Gemini, "GEMINI_API_KEY"), (Cloudflare, "CLOUDFLARE_API_TOKEN"),
++ORDER = [(Nvidia, "NVIDIA_API_KEY"), (Groq, "GROQ_API_KEY"), (Gemini, "GEMINI_API_KEY"), (Cloudflare, "CLOUDFLARE_API_TOKEN"),
+          (Cerebras, "CEREBRAS_API_KEY"), (Mistral, "MISTRAL_API_KEY"), (OpenRouter, "OPENROUTER_API_KEY"),
+          (DeepSeek, "DEEPSEEK_API_KEY")]
+ 
+@@ -435,16 +535,49 @@ class AI:
+         if not self.providers:
+             self.mode = "off"
+         self.stats = {}
++        self._rr = 0
+         gate = (os.environ.get("AI_GATE", "") or "shadow").strip().lower()
+         self.gate = gate if gate in ("off", "shadow", "on") else "shadow"
+         self.failed = []
+ 
+     TRANSIENT = ("http_0", "http_408", "http_410", "http_429", "http_500", "http_502", "http_503", "http_504", "bad_json")
+ 
++    def _expand_nvidia(self):
++        """سرویس NVIDIA را به «یک سرویس برای هر مدل» تبدیل می‌کند (سقف نرخ مشترک). اگر کمتر از ۲ مدل پیدا شد، همان یکی می‌ماند."""
++        if os.environ.get("NVIDIA_MULTI", "on").strip().lower() in ("0", "off", "false", "no") or os.environ.get("NVIDIA_MODEL", "").strip():
++            return
++        out = []
++        for p in self.providers:
++            if isinstance(p, Nvidia) and not p.model_fixed:
++                try:
++                    ids = p.discover()
++                except Exception:                      # noqa: BLE001
++                    ids = []
++                if len(ids) >= 2:
++                    out += [Nvidia(p.key, model=m, budget=p.budget) for m in ids]
++                    continue
++            out.append(p)
++        self.providers = out
++
++    def _order(self):
++        """ترتیبِ امتحانِ سرویس‌ها؛ مدل‌های NVIDIA به‌نوبت می‌چرخند (هر فراخوانی یک جابه‌جایی)، بقیه سر جایشان."""
++        group = [i for i, p in enumerate(self.providers) if getattr(p, "family", None) == "nvidia"]
++        if len(group) < 2:
++            return list(self.providers)
++        k = self._rr % len(group)
++        self._rr += 1
++        members = [self.providers[i] for i in group]
++        members = members[k:] + members[:k]
++        out = list(self.providers)
++        for i, p in zip(group, members):
++            out[i] = p
++        return out
++
+     def init(self, retries=3, wait=4):
+         """خطای موقتی (۵۰۳، ۴۲۹، شبکه) در شروع نباید سرویس را برای کل اجرا حذف کند: چند بار دوباره تلاش."""
++        self._expand_nvidia()
+         for p in self.providers:
+-            for attempt in range(retries):
++            for attempt in range(1 if getattr(p, "model_fixed", None) else retries):
+                 p.init()
+                 if p.ok or p.probe not in self.TRANSIENT:
+                     break
+@@ -466,7 +599,7 @@ class AI:
+                     back.append(p.name)
+         if back:
+             rank = {c.name: i for i, (c, _) in enumerate(ORDER)}
+-            self.providers.sort(key=lambda p: rank.get(p.name, 99))
++            self.providers.sort(key=lambda p: rank.get(getattr(p, "family", p.name), 99))
+             if self.mode == "off" and (self.providers):
+                 self.mode = (os.environ.get("AI_MODE", "") or "shadow").strip().lower()
+                 self.mode = self.mode if self.mode in ("off", "shadow", "on") else "shadow"
+@@ -490,7 +623,7 @@ class AI:
+             q = lambda f: round(lat[min(len(lat) - 1, int(len(lat) * f))]) if lat else None
+             out[p.name] = {"avg_tokens_per_call": round(p.tokens / p.tok_n) if p.tok_n else None, "tokens_seen": p.tokens,
+                            "provider_ratelimit": p.rl, "calls": p.calls, "ok": p.okc, "err": p.errc,
+-                           "err_rate": round(p.errc / p.calls, 3) if p.calls else None, "p50_ms": q(0.5), "p95_ms": q(0.95)}
++                           "err_rate": round(p.errc / p.calls, 3) if p.calls else None, "rpm_60s": p.used() if hasattr(p, "used") else None, "p50_ms": q(0.5), "p95_ms": q(0.95)}
+         return out
+ 
+     def bench_gate(self, text, terms, state):
+@@ -501,12 +634,14 @@ class AI:
+                 res[p.name] = p.gate(text, terms[:120], state)
+         return res
+ 
+-    def analyze(self, text, olds, terms, state, exclude=()):
++    supports_hints = True      # poll فقط به AIای hints می‌دهد که این پرچم را دارد
++
++    def analyze(self, text, olds, terms, state, exclude=(), hints=""):
+         """اولین سرویس سالمِ خارج از exclude تحلیل می‌کند. خروجی: (نتیجه | None, نام سرویس | None)."""
+-        for p in self.providers:
++        for p in self._order():
+             if p.name in exclude or not p.ready(state):
+                 continue
+-            res = p.analyze(text, olds, terms, state)
++            res = p.analyze(text, olds, terms, state, hints) if hints else p.analyze(text, olds, terms, state)
+             if res is None:
+                 self._count(f"{p.name}_error")
+                 continue
+@@ -519,7 +654,7 @@ class AI:
+ 
+     def judge_gate(self, text, terms, state):
+         """اولین سرویس سالم جواب می‌دهد؛ خروجی (banned, ad) یا None."""
+-        for p in self.providers:
++        for p in self._order():
+             if not p.ready(state):
+                 continue
+             v = p.gate(text, terms[:120], state)
+@@ -537,7 +672,7 @@ class AI:
+         """True = تکراری، False = تازه، None = نامعلوم. در حالت vote فقط اگر هر دو «تکراری» بگویند، True."""
+         need = 2 if self.strategy == "vote" else 1
+         verdicts = []
+-        for p in self.providers:
++        for p in self._order():
+             if len(verdicts) >= need:
+                 break
+             if not p.ready(state):
+diff --git a/cleaner.py b/cleaner.py
+index 7c76e50..1d76e6b 100644
+--- a/cleaner.py
++++ b/cleaner.py
+@@ -152,6 +152,23 @@ _PROMO_ANYWHERE = [
+     re.compile(r"^[\W_]*(?:ترجمه[ ‌]+(?:خودکار|ماشینی)(?:[ ‌]+(?:فارسی|به[ ‌]+فارسی))?|auto[ -]?translat(?:ed|ion)(?:[ ]+(?:to|into)[ ]+persian)?)[\W_]*$", re.I),
+ ]
+ _TAIL_MAX_LINES = 4
++
++# برچسبِ یتیمِ «کانال» که «چسبیده به انتهای همان خط» می‌آید («... در آن کشور/🚨کانال 🚨»): یا بعد از جداکننده‌ی / \\ |،
++# یا با نماد/ایموجی در «هر دو طرفِ» واژه. «عبور از کانال» یا «کانال سوئز» (بدون این قالب‌ها) دست نمی‌خورد.
++_SYM = r"[^\w\s.,،؛:;!?()\[\]{}«»\"'“”‘’\-–—/\\|<>=+*&%$#@~^]"
++_LBL = r"(?:کانال|چنل|channel)"
++_INLINE_LABEL = [
++    re.compile(rf"\s*[/\\|]+\s*{_SYM}*\s*{_LBL}\s*{_SYM}*\s*$", re.I),
++    re.compile(rf"(?:\s|^|[\"“”/\\|]){_SYM}+\s*{_LBL}\s*{_SYM}+\s*$", re.I),
++]
++
++
++def strip_inline_label(line):
++    """برچسبِ «کانال» چسبیده به انتهای خط را حذف می‌کند؛ خطِ بدون چنین برچسبی همان‌طور برمی‌گردد."""
++    out = line
++    for p in _INLINE_LABEL:
++        out = p.sub("", out).rstrip()
++    return out
+ _extra_cache = {"src": None, "pats": []}
+ 
+ 
+@@ -189,6 +206,12 @@ def strip_promo_tail(text):
+         if not last:
+             lines.pop()
+             continue
++        cut = strip_inline_label(last)
++        if cut != last:                                   # «.../🚨کانال 🚨»: فقط برچسب بریده می‌شود، متن خبر می‌ماند
++            lines[-1] = cut
++            if not cut:
++                removed += 1                              # خطِ کاملاً برچسب: زیر سقفِ _TAIL_MAX_LINES حساب می‌شود
++            continue
+         if not any(p.search(_norm(last)) for p in pats):
+             break
+         lines.pop()
+diff --git a/council.py b/council.py
+new file mode 100644
+index 0000000..e63cb41
+--- /dev/null
++++ b/council.py
+@@ -0,0 +1,41 @@
++"""شورای ضدتکرار: «نظرِ همه‌ی لایه‌های ربات» را جمع می‌کند.
++
++لایه‌ها: قوانین (dedupe v2)، شباهت معنایی (embedding)، ماجرا (STORY)، سقف ساعتی و تنظیمات (MIN_IMPORTANCE).
++دو کاربرد:
++  ۱) خلاصه‌ی نظرها به‌عنوان «سیگنال‌های سیستم» به تحلیل‌گر اصلی (NVIDIA و بقیه‌ی AIها) داده می‌شود تا با دانستنِ نظر بقیه تصمیم بگیرد؛
++  ۲) در تأییدِ حذفِ تکراری، رأیِ «مستقل» حساب می‌شود (support): تحلیل‌گر + یک لایه‌ی غیر-LLM که موافق است.
++فقط عدد و برچسب؛ هیچ متنِ پیامی در خروجی نیست.
++"""
++
++DUP, NEW, UNSURE = "dup", "new", "unsure"
++
++
++def gather(rules=None, sem_c=None, thr=None, story_n=0, sent_hour=0, max_hour=0, min_imp=0):
++    """فهرست نظرها: [{layer, stance, note}]. thr = (پایین، بالا) آستانه‌های کالیبره‌ی شباهت معنایی."""
++    ops = [{"layer": "rules", "stance": DUP if rules == "duplicate" else (NEW if rules is None else UNSURE),
++            "note": "lexical engine v2 (IDF weights + place/number anchors) " + ("says duplicate" if rules == "duplicate" else "found no near-duplicate")}]
++    if sem_c is not None:
++        lo, hi = (thr[0], thr[1]) if thr else (0.6, 0.9)
++        st = DUP if sem_c >= hi else (NEW if sem_c <= lo else UNSURE)
++        ops.append({"layer": "semantic", "stance": st, "note": f"embedding cosine to the closest earlier message = {sem_c:.2f} (calibrated: new<={lo:.2f}, duplicate>={hi:.2f})"})
++    if story_n and story_n > 0:
++        ops.append({"layer": "story", "stance": UNSURE, "note": f"{int(story_n)} earlier post(s) already belong to this ongoing story; only a materially new fact deserves another post"})
++    if max_hour and sent_hour >= 0.8 * max_hour:
++        ops.append({"layer": "rate", "stance": UNSURE, "note": f"channel is near its hourly cap ({int(sent_hour)}/{int(max_hour)}); drop marginal items"})
++    if min_imp:
++        ops.append({"layer": "policy", "stance": UNSURE, "note": f"policy: relay only news of importance >= {int(min_imp)} that adds genuinely new facts; unrelated chatter is not news"})
++    return ops
++
++
++def render(ops):
++    """متنِ کوتاه برای پرامپت تحلیل‌گر (بدون هیچ متنِ پیام)."""
++    if not ops:
++        return ""
++    lines = ["SYSTEM SIGNALS from other components of this relay (internal metadata, advisory; decide from the message text itself, but weigh these):"]
++    lines += [f"- {o['layer']}: {o['stance']} — {o['note']}" for o in ops]
++    return "\n".join(lines)
++
++
++def support(ops):
++    """چند لایه‌ی «غیر-LLM» می‌گویند تکراری است (قوانین، معنایی)؟"""
++    return sum(1 for o in ops if o["layer"] in ("rules", "semantic") and o["stance"] == DUP)
+diff --git a/dup_panel.py b/dup_panel.py
+index 4f1c176..23a92dd 100644
+--- a/dup_panel.py
++++ b/dup_panel.py
+@@ -5,11 +5,12 @@
+ متن کوتاه‌شده‌ی چند تصمیم اخیر (فقط در RAM همین اجرا) هم برای ادمین نشان داده می‌شود. خروجی HTML است (parse_mode پنل).
+ """
+ import html
++import os
+ import time
+ 
+ import dup_manager as dm
+ 
+-KINDS = ("dm", "dmx", "dmr")
++KINDS = ("dm", "dmx", "dmr", "dmc")
+ SHOW = 6
+ 
+ _OUT = {"sent": "ارسال شد", "failed": "ارسال ناموفق", "restored": "بازیابی و ارسال شد", "restore_unconfirmed": "بازیابی: نتیجه نامشخص"}
+@@ -156,6 +157,33 @@ def explain(state, rec_id, mgr=None):
+     return "\n".join(lines)
+ 
+ 
++def council_page(panel):
++    """صفحه‌ی «شورا»: تنظیمات فعلیِ لایه‌ها، سرویس‌های AI (مدل‌های NVIDIA و ...) و آمارِ همکاری‌شان. فقط خواندنی؛ فقط عدد/برچسب."""
++    import settings
++    try:
++        snap = panel.project_fn() or {}
++    except Exception:  # noqa: BLE001
++        snap = {}
++    t = snap.get("totals") or {}
++    mode = lambda k, dflt: (os.environ.get(k, "").strip().lower() or dflt)
++    provs = snap.get("ai_providers") or []
++    good = [p["name"] for p in provs if p.get("ok")]
++    bad = [p["name"] for p in provs if not p.get("ok")]
++    lines = ["<b>🧠 شورای ضدتکرار</b> (نظر همه‌ی لایه‌ها)",
++             f"AI: <b>{esc(mode('AI_MODE', 'on'))}</b> | دروازه: <b>{esc(mode('AI_GATE', 'on'))}</b> | ماجرا: <b>{esc(settings.STORY_MODE)}</b> | "
++             f"تحلیل‌گر: <b>{esc(mode('ANALYST_MODE', 'on'))}</b> | شورا: <b>{'on' if settings.COUNCIL else 'off'}</b>",
++             f"معنایی: <b>{esc(mode('SEMANTIC_MODE', 'on'))}</b> | موتور واژگانی: <b>{esc(settings.DEDUPE_ENGINE)}</b> | حافظه‌ی چندروزه: <b>{esc(mode('ADMIN_BRAIN', 'off'))}</b> | "
++             f"مدیر تکراری: <b>{esc(mode('DUP_MANAGER', 'shadow'))}</b>",
++             f"سیاست: حداقل اهمیت {settings.MIN_IMPORTANCE} | سقف ساعتی {settings.MAX_PER_HOUR} | حذف بی‌ربط: {'بله' if settings.DROP_NOT_NEWSWORTHY else 'خیر'} | "
++             f"تأیید مستقل ≥ {settings.DUP_SOLO_SIM}",
++             f"سرویس‌های AI سالم ({len(good)}): " + (esc("، ".join(good)) if good else "—") + (f"\nناسالم: {esc('، '.join(bad))}" if bad else ""),
++             f"تحلیل‌ها: {t.get('analyst_calls', 0)} | با سیگنال شورا: {t.get('council_hints', 0)} | حذف تأییدشده: {t.get('analyst_veto_confirmed', 0)} | "
++             f"ردشده توسط نظر دوم: {t.get('analyst_veto_overruled', 0)}",
++             f"تأیید مستقل (بدون نظر دوم): {t.get('council_solo_confirm', 0)} | تکراری: {t.get('duplicate', 0)} | ادامه‌ی ماجرا: {t.get('story_followup', 0)} | "
++             f"بی‌ربط: {t.get('not_newsworthy', 0)} | کم‌اهمیت: {t.get('low_importance', 0)}"]
++    return "\n".join(lines)
++
++
+ def page(panel, parts):
+     """(text, keyboard) برای کلیدهای dm / dm:<u|d|j|h> / dmx:<id> / dmr:<id>."""
+     state, now = panel.state, panel.clock()
+@@ -165,6 +193,8 @@ def page(panel, parts):
+         r = next((x for x in _log(state) if x.get("id") == rid), None)
+         kb = [[btn("♻️ بازیابی", "dmr:" + rid)]] if r and restorable(r, _queued(state)) else []
+         return explain(state, rid, getattr(panel, "dup_mgr", None)), kb + [_nav([btn("↩️ تاریخچه", "dm:h")])]
++    if kind == "dmc":
++        return council_page(panel), [_nav([btn("📊 مدیریت پیام‌ها", "dm")])]
+     if kind == "dmr":
+         ok, msg = dm.request_restore(state, rid)
+         if ok and getattr(panel, "wake", None):
+@@ -181,5 +211,6 @@ def page(panel, parts):
+     mgr = getattr(panel, "dup_mgr", None)
+     info = mgr.status_info() if mgr is not None else None
+     kb = [[btn("♻️ تکراری‌های ردشده", "dm:d"), btn("🔄 تکمیلی‌ها", "dm:u")],
+-          [btn("🚫 همه‌ی ردشده‌ها", "dm:j"), btn("🕘 تاریخچه و دلایل", "dm:h")]]
++          [btn("🚫 همه‌ی ردشده‌ها", "dm:j"), btn("🕘 تاریخچه و دلایل", "dm:h")],
++          [btn("🧠 شورا", "dmc")]]
+     return overview(state, now, totals, info), kb + [_nav()]
+diff --git a/poll.py b/poll.py
+index e687283..3b2008b 100644
+--- a/poll.py
++++ b/poll.py
+@@ -37,6 +37,7 @@ from telegram_out import FanoutBale, TelegramLane
+ import tg_panel
+ import supa_sink
+ import tail_learn
++import council
+ import admin_brain
+ import dup_manager # [dup_manager]
+ 
+@@ -46,7 +47,7 @@ log = logging.getLogger("balebot")
+ # شمارنده‌های بی‌نام (فقط عدد) برای عیب‌یابی؛ در status.json نوشته می‌شود
+ STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "duplicate": 0, "sent": 0, "failed": 0,
+          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
+-         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
++         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
+          "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0}
+ AIC = None
+ ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
+@@ -211,6 +212,7 @@ async def apply_semantic(reason, sig, text, state):
+     """تصمیم معنایی. خروجی: (reason, decided). decided=False یعنی نظری نداد (به روش واژگانی/AI برگرد)."""
+     SEM["vec"], SEM["top"] = None, None
+     SEM["olds"], SEM["c"] = [], None
++    SEM["rules"] = reason                    # نظر قوانین برای شورا
+     emb = SEM["emb"]
+     if SEM["mode"] == "off" or emb is None or not emb.provider or reason not in (None, "duplicate"):
+         return reason, False
+@@ -312,6 +314,8 @@ def analysis_verdict(res):
+         return "ai_ad"
+     if res["same_event_as"] > 0 and not res["adds_new_info"]:
+         return "duplicate"
++    if settings.DROP_NOT_NEWSWORTHY and res.get("newsworthy") is False:
++        return "not_newsworthy"
+     if settings.MIN_IMPORTANCE and res["importance"] < settings.MIN_IMPORTANCE:
+         return "low_importance"
+     return None
+@@ -322,10 +326,52 @@ def story_followup(res):
+     return bool((res.get("story_of") or 0) > 0 and res.get("follow_up") in ("repeat", "commentary") and res["importance"] < 5)
+ 
+ 
+-def veto_confirmed(verdict, second):
+-    """نظر دوم: حذف فقط با توافق. اگر نظر دوم در دسترس نباشد: ممنوع/تبلیغ/کم‌اهمیت پذیرفته می‌شود، ولی «تکراری» نه (پیام تازه نباید حذف شود)."""
++def _council_ops(olds):
++    """نظر همه‌ی لایه‌ها برای همین پیام (فقط عدد/برچسب)."""
++    if not settings.COUNCIL:
++        return []
++    try:
++        lo, hi = SEM["cal"].thresholds()[:2]
++        now = time.time()
++        return council.gather(rules=SEM.get("rules"), sem_c=(SEM["c"] if olds and list(olds) == list(SEM.get("olds") or []) else None), thr=(lo, hi),
++                              story_n=STORY_META.get("n", 0), sent_hour=sum(1 for t in SENT_TS if now - t < 3600),
++                              max_hour=settings.MAX_PER_HOUR, min_imp=settings.MIN_IMPORTANCE)
++    except Exception:                                   # noqa: BLE001  شورا هرگز مسیر اصلی را مختل نمی‌کند
++        return []
++
++
++def _analyze(text, olds, state, exclude=(), ops=()):
++    """AIC.analyze با «سیگنال‌های سیستم» (فقط اگر AI پشتیبانی کند)؛ نظر دوم هم همان سیگنال‌ها را می‌بیند."""
++    args = [text, olds, settings.DROP_WORDS, state] + ([exclude] if exclude else [])
++    hints = council.render(ops) if ops else ""
++    if hints and getattr(AIC, "supports_hints", False):
++        STATS["council_hints"] = STATS.get("council_hints", 0) + 1
++        return AIC.analyze(*args, hints=hints)
++    return AIC.analyze(*args)
++
++
++def _veto(verdict, second, olds, ops):
++    """veto_confirmed + شمارنده‌ی «تأییدِ مستقل» (وقتی نظر دوم نیست و لایه‌ی دیگری تأیید کرده)."""
++    ok = veto_confirmed(verdict, second, _solo_sim(olds), council.support(ops) if ops else 0)
++    if ok and second is None and verdict in ("duplicate", "story_followup"):
++        STATS["council_solo_confirm"] = STATS.get("council_solo_confirm", 0) + 1
++    return ok
++
++
++def _solo_sim(olds):
++    """شباهتِ معنایی‌ای که برای همین فهرستِ olds محاسبه شده (وگرنه None)."""
++    return SEM["c"] if (SEM.get("c") is not None and olds and list(olds) == list(SEM.get("olds") or [])) else None
++
++
++def veto_confirmed(verdict, second, sem_c=None, support=0):
++    """نظر دوم: حذف فقط با توافق. اگر نظر دوم در دسترس نباشد: ممنوع/تبلیغ/کم‌اهمیت پذیرفته می‌شود، ولی «تکراری» فقط وقتی که
++    شباهتِ معنایی (embedding) هم آن را تأیید کند (sem_c ≥ DUP_SOLO_SIM): دو سیگنالِ مستقل = تأیید. وگرنه پیام تازه حذف نمی‌شود."""
+     if second is None:
+-        return verdict not in ("duplicate", "story_followup")      # پیام تازه بدون نظر دوم حذف نمی‌شود
++        if verdict in ("duplicate", "story_followup"):
++            return (sem_c is not None and sem_c >= settings.DUP_SOLO_SIM) or support >= 1
++        return True
++    if verdict == "not_newsworthy":
++        return second.get("newsworthy") is False
+     if verdict == "story_followup":
+         return story_followup(second)
+     if verdict == "ai_banned":
+@@ -350,7 +396,8 @@ async def apply_analyst(reason, sig, text, state):
+         STATS["ai_skipped"] += 1
+         return reason, False
+     olds = list(SEM["olds"]) or ([c[2]["text"] for c in ai_candidates(sig, time.time(), state)] if reason == "duplicate" else [])
+-    res, first = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state)
++    ops = _council_ops(olds)
++    res, first = await asyncio.to_thread(_analyze, text, olds, state, (), ops)
+     if res is None:
+         STATS["analyst_errors"] += 1
+         return reason, False
+@@ -372,8 +419,8 @@ async def apply_analyst(reason, sig, text, state):
+         return None, True
+     second = None
+     if AIC.can_analyze(state, (first,)):
+-        second, _ = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state, (first,))
+-    if veto_confirmed(verdict, second):
++        second, _ = await asyncio.to_thread(_analyze, text, olds, state, (first,), ops)
++    if _veto(verdict, second, olds, ops):
+         STATS["analyst_veto_confirmed"] += 1
+         return verdict, True
+     STATS["analyst_veto_overruled"] += 1
+@@ -697,7 +744,8 @@ async def apply_analyst_and_gate(text, sig, state, olds):
+     async def run_analyst():
+         if not analyst_enabled:
+             return None, False
+-        res, first = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state)
++        ops = _council_ops(olds)
++        res, first = await asyncio.to_thread(_analyze, text, olds, state, (), ops)
+         if res is None:
+             STATS["analyst_errors"] += 1
+             return None, False
+@@ -720,8 +768,8 @@ async def apply_analyst_and_gate(text, sig, state, olds):
+         # نظر دوم برای تأیید veto
+         second = None
+         if AIC.can_analyze(state, (first,)):
+-            second, _ = await asyncio.to_thread(AIC.analyze, text, olds, settings.DROP_WORDS, state, (first,))
+-        if veto_confirmed(verdict, second):
++            second, _ = await asyncio.to_thread(_analyze, text, olds, state, (first,), ops)
++        if _veto(verdict, second, olds, ops):
+             STATS["analyst_veto_confirmed"] += 1
+             return verdict, True
+         STATS["analyst_veto_overruled"] += 1
+diff --git a/settings.py b/settings.py
+index b182302..037ee5a 100644
+--- a/settings.py
++++ b/settings.py
+@@ -55,6 +55,9 @@ DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی م
+ DEFER_MAX_QUEUE = int(_get("DEFER_MAX_QUEUE", "25"))      # گنجایش صف؛ سرریز = حذف کم‌اهمیت‌ترین
+ MIN_IMPORTANCE = int(_get("MIN_IMPORTANCE", "4"))   # ۱ تا ۵؛ پیام کم‌اهمیت‌تر از این ارسال نمی‌شود (۰ = خاموش)
+ DEDUPE_ENGINE = _get("DEDUPE_ENGINE", "v2").lower()   # v2 = وزن IDF + لنگر مکان/عدد؛ v1 = روش قبلی
++DROP_NOT_NEWSWORTHY = _get("DROP_NOT_NEWSWORTHY", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # پیامِ «غیرخبری/بی‌ربط» به نظر تحلیل‌گر ارسال نمی‌شود
++DUP_SOLO_SIM = float(_get("DUP_SOLO_SIM", "0.80"))   # وقتی نظر دومِ AI نیست: «تکراری» فقط با تأییدِ شباهتِ معنایی ≥ این مقدار حذف می‌شود
++COUNCIL = _get("COUNCIL", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # شورا: نظر بقیه‌ی لایه‌ها به تحلیل‌گر داده می‌شود و در تأیید حذف رأی مستقل است
+ AUDIT_PER_DAY = int(_get("AUDIT_PER_DAY", "40"))   # تعداد نمونه‌ی پیام‌های ردشده‌ی قوانین که هوش مصنوعی برای ممیزی می‌خواند
+ MAX_FILE_MB = 45
+ MAX_FAILS = 5
+diff --git a/tests/test_council.py b/tests/test_council.py
+new file mode 100644
+index 0000000..e213c3a
+--- /dev/null
++++ b/tests/test_council.py
+@@ -0,0 +1,54 @@
++import os, sys, asyncio, tempfile
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++os.environ["TG_API_HASH"] = "x"
++import council, poll, settings, semantic
++import dup_panel
++from dedupe import signature
++from state import State
++
++# ---- gather/render/support: فقط عدد و برچسب
++ops = council.gather(rules="duplicate", sem_c=0.93, thr=(0.6, 0.9), story_n=2, sent_hour=17, max_hour=20, min_imp=4)
++assert [o["layer"] for o in ops] == ["rules", "semantic", "story", "rate", "policy"]
++assert council.support(ops) == 2
++txt = council.render(ops)
++assert "SYSTEM SIGNALS" in txt and "0.93" in txt and "hourly cap" in txt and "2 earlier post" in txt
++assert council.support(council.gather(rules=None, sem_c=0.5, thr=(0.6, 0.9))) == 0
++assert council.support(council.gather(rules="duplicate", sem_c=None)) == 1
++assert council.render([]) == ""
++
++# ---- تأیید مستقل: نظر دوم نیست ⇒ فقط با حداقل یک لایه‌ی غیر-LLM
++assert poll.veto_confirmed("duplicate", None, None, 0) is False
++assert poll.veto_confirmed("duplicate", None, None, 1) is True
++assert poll.veto_confirmed("story_followup", None, 0.5, 1) is True
++assert poll.veto_confirmed("duplicate", {"same_event_as": 0, "adds_new_info": True}, None, 2) is False   # نظر دومِ مخالف همچنان غالب است
++
++# ---- hints فقط به AIای که پشتیبانی می‌کند می‌رسد و نظر دوم هم همان را می‌بیند
++class Fake:
++    mode = gate = "on"; stats = {}
++    def __init__(s, hints_ok): s.supports_hints = hints_ok; s.kw = []
++    def can_analyze(s, state, exclude=()): return True
++    def analyze(s, text, olds, terms, state, exclude=(), **kw):
++        s.kw.append((tuple(exclude), kw)); return ({"importance": 4, "banned": False, "ad": False, "newsworthy": True, "same_event_as": 1, "adds_new_info": False,
++                                                    "banned_why": "", "summary": "s"}, "p2" if exclude else "p1")
++def run(ai, rules):
++    poll.AIC = ai; poll.ANALYST["on"] = True
++    poll.SEM.update({"olds": ["قبلی"], "c": 0.93, "rules": rules, "cal": semantic.Calibrator()})
++    for k in ("council_hints", "council_solo_confirm", "analyst_veto_confirmed"): poll.STATS[k] = 0
++    st = State(tempfile.mkdtemp() + "/s.json")
++    return asyncio.run(poll.apply_analyst("duplicate", signature("متن"), "متن", st))
++settings.COUNCIL = True
++a = Fake(True); res = run(a, "duplicate")
++assert all("hints" in kw and "SYSTEM SIGNALS" in kw["hints"] for _, kw in a.kw), a.kw
++assert res[0] == "duplicate" and poll.STATS["council_hints"] >= 1
++b = Fake(False); run(b, "duplicate"); assert all(kw == {} for _, kw in b.kw)            # AI بدون پشتیبانی: هیچ hints نمی‌رود
++settings.COUNCIL = False; c = Fake(True); run(c, "duplicate"); assert all(kw == {} for _, kw in c.kw)
++settings.COUNCIL = True
++
++# ---- پنل: صفحه‌ی شورا و دکمه
++assert "dmc" in dup_panel.KINDS
++class P:
++    clock = staticmethod(lambda: 0); state = None; dup_mgr = None
++    def project_fn(s): return {"totals": {"analyst_calls": 7, "council_hints": 5, "council_solo_confirm": 2}, "ai_providers": [{"name": "nvidia_llama", "ok": True}, {"name": "groq", "ok": False}]}
++text, kb = dup_panel.page(P(), ["dmc"])
++assert "شورا" in text and "nvidia_llama" in text and "groq" in text and "5" in text
++print("test_council OK")
+diff --git a/tests/test_dedupe_primary.py b/tests/test_dedupe_primary.py
+new file mode 100644
+index 0000000..ca024e5
+--- /dev/null
++++ b/tests/test_dedupe_primary.py
+@@ -0,0 +1,39 @@
++import os, sys
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++os.environ["TG_API_HASH"] = "x"
++import poll, settings
++from cleaner import clean_message
++
++cm = lambda t: clean_message(t, None, [], [])
++BODY = "گزارش در نیویورک تایمز:\n\nاداره ترامپ ممکن است ماه آینده یک عملیات نظامی علیه یک گروه خاص را آغاز کند، با هدف سرنگونی حکومت در آن کشور"
++
++# ---- برچسبِ چسبیده به انتهای همان خط (نمونه‌ی واقعی)
++for tail in ("/🚨کانال 🚨", " /🚨کانال 🚨", "/ 🚨کانال🚨", '"🚨کانال 🚨', "|🚨کانال 🚨", " 🚨کانال 🚨", "/کانال"):
++    assert cm(BODY + tail) == BODY, repr(tail)
++assert cm(BODY + "/🚨کانال 🚨\n\n🚨کانال 🚨") == BODY            # چند برچسب پشت‌سرهم
++# ---- خبر واقعی دست نمی‌خورد
++for real in ("عبور کشتی‌ها از کانال", "کانال سوئز بسته شد", "ترامپ درباره کانال پاناما هشدار داد", "او به کانال 🚨 اشاره کرد"):
++    assert cm(real) == real, real
++
++# ---- تکراری: بدون نظر دوم، فقط با تأییدِ شباهتِ معنایی حذف می‌شود
++assert poll.veto_confirmed("duplicate", None) is False and poll.veto_confirmed("story_followup", None) is False   # رفتار قبلی
++assert poll.veto_confirmed("duplicate", None, 0.79) is False
++assert poll.veto_confirmed("duplicate", None, settings.DUP_SOLO_SIM) is True
++assert poll.veto_confirmed("story_followup", None, 0.95) is True
++assert poll.veto_confirmed("ai_ad", None, None) is True and poll.veto_confirmed("not_newsworthy", None) is True
++
++# ---- پیام بی‌ربط (غیرخبری)
++base = {"importance": 5, "banned": False, "ad": False, "newsworthy": True, "same_event_as": 0, "adds_new_info": False}
++assert poll.analysis_verdict(base) is None
++assert poll.analysis_verdict(dict(base, newsworthy=False)) == "not_newsworthy"
++assert poll.veto_confirmed("not_newsworthy", dict(base, newsworthy=False)) is True
++assert poll.veto_confirmed("not_newsworthy", base) is False              # نظر دوم مخالف: ارسال
++settings.DROP_NOT_NEWSWORTHY = False
++assert poll.analysis_verdict(dict(base, newsworthy=False)) is None
++settings.DROP_NOT_NEWSWORTHY = True
++
++# ---- _solo_sim فقط وقتی با همان olds محاسبه شده
++poll.SEM.update({"c": 0.9, "olds": ["الف"]})
++assert poll._solo_sim(["الف"]) == 0.9 and poll._solo_sim(["ب"]) is None and poll._solo_sim([]) is None
++poll.SEM["c"] = None; assert poll._solo_sim(["الف"]) is None
++print("test_dedupe_primary OK")
+diff --git a/tests/test_nvidia.py b/tests/test_nvidia.py
+new file mode 100644
+index 0000000..65c72bb
+--- /dev/null
++++ b/tests/test_nvidia.py
+@@ -0,0 +1,40 @@
++import os, sys, tempfile, time
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++import ai as A
++from state import State
++
++st = State(tempfile.mkdtemp() + "/s.json")
++os.environ.pop("NVIDIA_RPM", None)
++
++# ثبت شده در ORDER و با اولویت اول
++assert A.ORDER[0][0] is A.Nvidia and A.ORDER[0][1] == "NVIDIA_API_KEY"
++os.environ["NVIDIA_API_KEY"] = "k"
++assert A.AI().providers[0].name == "nvidia"
++os.environ.pop("NVIDIA_API_KEY")
++
++# پیش‌فرض ۳۸ در دقیقه
++p = A.Nvidia("k"); p.ok = True
++assert p.rpm == 38 and abs(p.min_interval - 60 / 38) < 1e-9
++
++# NVIDIA_RPM و مقدار نامعتبر
++os.environ["NVIDIA_RPM"] = "20"; assert A.Nvidia("k").rpm == 20
++os.environ["NVIDIA_RPM"] = "abc"; assert A.Nvidia("k").rpm == 38
++os.environ.pop("NVIDIA_RPM")
++
++# سقف پنجره: بعد از ۳۸ درخواست در ۶۰ ثانیه ready نیست، با گذشت زمان آزاد می‌شود
++calls = []
++A.OpenAICompat._generate = lambda self, text: (calls.append(1), (200, {"ok": True}))[1]
++p = A.Nvidia("k"); p.ok = True; p.min_interval = 0.0
++for _ in range(38):
++    assert p.ready(st); p._run("x")
++assert p.used() == 38 and not p.ready(st), "must stop at 38/min"
++p._win[0] -= 61  # قدیمی‌ترین درخواست از پنجره بیرون می‌افتد
++assert p.used() == 37 and p.ready(st)
++assert len(calls) == 38
++
++# NVIDIA_MODEL در اولویت انتخاب مدل
++os.environ["NVIDIA_MODEL"] = "nvidia/custom-model"
++A.requests.get = lambda *a, **k: type("R", (), {"status_code": 200, "json": lambda s: {"data": [{"id": "meta/llama-3.3-70b-instruct"}, {"id": "nvidia/custom-model"}]}})()
++p = A.Nvidia("k"); p.init(); assert p.model == "nvidia/custom-model", p.model
++os.environ.pop("NVIDIA_MODEL")
++print("test_nvidia OK")
+diff --git a/tests/test_nvidia_multi.py b/tests/test_nvidia_multi.py
+new file mode 100644
+index 0000000..1d7f3a9
+--- /dev/null
++++ b/tests/test_nvidia_multi.py
+@@ -0,0 +1,67 @@
++import os, sys, tempfile
++sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
++import ai as A
++from state import State
++
++for k in ("NVIDIA_MODEL", "NVIDIA_MODELS", "NVIDIA_MODELS_MAX", "NVIDIA_MULTI", "NVIDIA_RPM"): os.environ.pop(k, None)
++CATALOG = ["meta/llama-3.3-70b-instruct", "nvidia/llama-3.1-nemotron-70b-instruct", "qwen/qwen2.5-72b-instruct", "mistralai/mixtral-8x22b-instruct-v0.1",
++           "google/gemma-2-27b-it", "meta/llama-3.1-8b-instruct",
++           "nvidia/nv-embedqa-e5-v5", "nvidia/llama-3.2-nv-embedqa-1b-v2", "meta/llama-3.2-90b-vision-instruct", "nvidia/nemoguard-8b-content-safety",
++           "nvidia/nemotron-4-340b-reward", "meta/codellama-70b", "nvidia/parakeet-ctc", "baai/bge-m3"]
++A.requests.get = lambda *a, **k: type("R", (), {"status_code": 200, "json": lambda s: {"data": [{"id": m} for m in CATALOG]}})()
++used_models = []
++def fake_gen(self, text):
++    used_models.append(self.model); return 200, {"banned": False, "ad": False, "importance": 4}
++A.OpenAICompat._generate = fake_gen
++st = State(tempfile.mkdtemp() + "/s.json")
++
++# ---- کشف: فقط مدل‌های چت، رتبه‌بندی‌شده؛ embedding/vision/guard/reward/code/صوت کنار می‌روند
++base = A.Nvidia("k")
++ids = base.discover()
++assert ids[0] == "meta/llama-3.3-70b-instruct" and len(ids) == 6, ids
++for bad in ("embed", "vision", "guard", "safety", "reward", "codellama", "parakeet", "bge"):
++    assert not any(bad in i for i in ids), (bad, ids)
++os.environ["NVIDIA_MODELS_MAX"] = "3"; assert len(A.Nvidia("k").discover()) == 3; os.environ.pop("NVIDIA_MODELS_MAX")
++os.environ["NVIDIA_MODELS"] = "a/x, b/y\nc/z"; assert A.Nvidia("k").discover() == ["a/x", "b/y", "c/z"]; os.environ.pop("NVIDIA_MODELS")
++
++# ---- AI.init: هر مدل یک سرویس، سقف نرخ مشترک
++os.environ["NVIDIA_API_KEY"] = "k"; os.environ["AI_MODE"] = "on"
++ai = A.AI(); ai.init()
++nv = [p for p in ai.providers if p.family == "nvidia"]
++assert len(nv) == 6 and len({p.name for p in nv}) == 6 and len({id(p.budget) for p in nv}) == 1
++assert all(p.ok and p.model_fixed for p in nv)
++used_models.clear(); nv[0].budget.win.clear()
++
++# ---- چرخش: چند فراخوانی متوالی روی مدل‌های مختلف می‌رود
++for p in nv: p.min_interval = 0.0
++seen = []
++for _ in range(12):
++    r = ai.judge_gate("متن", ["x"], st)
++    seen.append(ai.providers[0].name)  # فقط برای اجرا؛ مدل‌های استفاده‌شده در used_models
++assert len(set(used_models)) == 6 and len(used_models) == 12, (set(used_models), len(used_models))   # هر فراخوانی فقط یک مدل؛ ۱۲ فراخوانی روی هر ۶ مدل
++
++# ---- نظر دوم: مدلِ دیگر (exclude اولی)
++A.Provider.analyze = lambda self, text, olds, terms, state: ({"m": self.model}, )
++res1, first = ai.analyze("t", [], [], st)
++res2, second = ai.analyze("t", [], [], st, exclude=(first,))
++assert first != second and res1 != res2
++
++# ---- سقف مشترک: مجموع همه‌ی مدل‌ها از ۳۸ در دقیقه بیشتر نمی‌شود
++nv[0].budget.win.clear()
++n = 0
++while any(p.ready(st) for p in nv) and n < 200:
++    p = next(p for p in nv if p.ready(st)); p._run("x"); n += 1
++assert n == 38, n
++assert not any(p.ready(st) for p in nv)
++
++# ---- ۴۲۹ روی یک مدل: بقیه هم کوتاه صبر می‌کنند
++nv[0].budget.win.clear(); nv[0].budget.blocked_until = 0.0
++nv[2]._retry_hint = 5.0; nv[2]._block_after_429()
++assert not nv[0].ready(st) and nv[0].budget.blocked_until > 0
++
++# ---- خاموش کردن: NVIDIA_MODEL یا NVIDIA_MULTI=off ⇒ فقط یک مدل
++for k, v in (("NVIDIA_MULTI", "off"), ("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct")):
++    os.environ[k] = v; one = A.AI(); one.init()
++    assert [p.family for p in one.providers].count("nvidia") == 1, k
++    os.environ.pop(k)
++print("test_nvidia_multi OK")
+diff --git a/tests/test_story.py b/tests/test_story.py
+index dd12175..c9013dd 100644
+--- a/tests/test_story.py
++++ b/tests/test_story.py
+@@ -63,16 +63,17 @@ class FakeAIC:
+     def can_analyze(s, state, exclude=()): return True if not exclude else s.second != "none"
+     def analyze(s, text, olds, terms, state, exclude=()):
+         s.calls.append(bool(exclude)); return ((s.first, "p1") if not exclude else (s.second, "p2"))
+-def an(first, second="none", mode="on"):
++def an(first, second="none", mode="on", c=0.9):
+     settings.STORY_MODE = mode; poll.ANALYST["on"] = True; poll.AIC = FakeAIC(first, second)
+-    poll.SEM["olds"] = ["old one", "old two"]; poll.SEM["c"] = 0.9; poll.STORY_META.update(n=0, fu="", of=0)
++    poll.SEM["olds"] = ["old one", "old two"]; poll.SEM["c"] = c; poll.STORY_META.update(n=0, fu="", of=0)
+     for k in ("story_followup", "story_followup_shadow", "analyst_veto_confirmed", "analyst_veto_overruled"): poll.STATS[k] = 0
+     st = State(tempfile.mkdtemp() + "/s.json")
+     return asyncio.run(poll.apply_analyst(None, signature("متن"), "متن", st))
+ assert an(mk(1, "repeat"), mk(1, "commentary")) == ("story_followup", True) and poll.STATS["analyst_veto_confirmed"] == 1   # دو سرویس موافق: حذف
+ assert poll.STORY_META["of"] == 1 and poll.STORY_META["fu"] == "repeat"
+ assert an(mk(1, "repeat"), mk(1, "development")) == (None, True) and poll.STATS["analyst_veto_overruled"] == 1             # نظر دوم مخالف: ارسال
+-assert an(mk(1, "repeat"), "none") == (None, True)                                                                         # نظر دوم نیست: ارسال
++assert an(mk(1, "repeat"), "none", c=0.5) == (None, True)                                                                         # نظر دوم نیست: ارسال
++assert an(mk(1, "repeat"), "none", c=0.9) == ("story_followup", True)                                                      # نظر دوم نیست ولی embedding هم تأیید می‌کند: حذف
+ assert an(mk(1, "repeat", 5), mk(1, "repeat", 5)) == (None, True)                                                          # اهمیت ۵: ارسال
+ assert an(mk(1, "development"), mk(1, "development")) == (None, True)                                                      # تحولِ تازه: ارسال
+ assert an(mk(0, ""), mk(0, "")) == (None, True)                                                                            # ماجرای جدید: ارسال
