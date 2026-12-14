@@ -166,9 +166,9 @@ def _verdict(out):
     return same and not adds
 
 
-def _post(url, body, headers=None):
+def _post(url, body, headers=None, timeout=20):
     try:
-        r = requests.post(url, json=body, headers=headers or {}, timeout=20)
+        r = requests.post(url, json=body, headers=headers or {}, timeout=timeout)
         data = r.json() if r.content else {}
         if isinstance(data, dict):   # سهمیه‌ی باقی‌مانده را خودِ سرویس اعلام می‌کند (مثلاً Groq: x-ratelimit-*)
             rl = {k.lower(): v for k, v in r.headers.items() if k.lower().startswith("x-ratelimit") or k.lower() == "retry-after"}

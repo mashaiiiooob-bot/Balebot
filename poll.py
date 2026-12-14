@@ -1415,6 +1415,7 @@ async def run():
         if panel:
             panel.on_collect = SINK.channel_and_posts      # عکس ساعتی کانال و آمار پست‌ها → Supabase
             panel.dup_mgr = DUPMGR # [dup_manager]
+            panel.ai = AIC                                # برای /ask
             panel_tasks = [asyncio.create_task(panel.run()), asyncio.create_task(panel.snapshot_loop())]
             log.info("Telegram panel enabled (%d admin(s))", len(panel.admins))
         if settings.PROMO_LOOP == "on":

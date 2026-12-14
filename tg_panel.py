@@ -13,12 +13,14 @@ import time
 
 import requests
 
+import ask
 import tg_stats
 import dup_panel # [dup_manager]
 from telegram_out import TgError
 
 COMMANDS = [("start", "منوی اصلی"), ("stats", "آمار کانال"), ("top", "پست‌های برتر"), ("project", "فعالیت پروژه"),
-            ("health", "سلامت سرویس‌ها"), ("id", "شناسه‌ی عددی من")]
+            ("health", "سلامت سرویس‌ها"), ("id", "شناسه‌ی عددی من"),
+            ("ask", "پرسش از مدل‌های هوش مصنوعی")]
 
 
 # ------------------------------------------------------------------ Bot API
@@ -315,6 +317,9 @@ class Panel:
         self._admin_cache = None
         self._lock = asyncio.Lock()
         self._stop = False
+        self.ai = None                  # ai.AI فعالِ پروژه (در poll وصل می‌شود)
+        self.ask_admins = ask.admin_ids()  # /ask فقط TG_ADMIN_IDS (صاحب نشست خودکار اضافه نمی‌شود)
+        self._ask_tasks = set()
         self.on_collect = None          # callback(data) پس از هر دریافت موفق آمار کانال (مثلاً ارسال به Supabase)
 
     # ---- داده
@@ -422,6 +427,9 @@ class Panel:
         if cmd == "/id":
             await self._send(self.bot.send, chat["id"], f"شناسه‌ی عددی شما: <code>{int(user.get('id', 0))}</code>")
             return
+        if cmd == "/ask":
+            await self.on_ask(chat["id"], user, text)
+            return
         if not self.is_admin(user):
             self.counters["unauthorized"] += 1
             return
@@ -434,6 +442,28 @@ class Panel:
         except Exception as exc:                      # noqa: BLE001
             text_, kb = f"⚠️ دریافت آمار ناموفق بود ({esc(type(exc).__name__)}). کمی بعد دوباره تلاش کن.", [[btn("🔄 تلاش دوباره", "m")]]
         await self._send(self.bot.send, chat["id"], text_, {"inline_keyboard": kb})
+
+    async def on_ask(self, chat_id, user, text):
+        if int(user.get("id", 0) or 0) not in self.ask_admins:
+            self.counters["unauthorized"] += 1
+            return
+        if len(self._ask_tasks) >= 2:
+            await self._send(self.bot.send, chat_id, "⏳ دو پرسش در حال اجراست؛ کمی صبر کن.")
+            return
+
+        async def send(body):
+            await self._send(self.bot.send, chat_id, body)
+
+        # در پس‌زمینه تا دکمه‌ها و دستورهای دیگر پنل منتظر مدل‌ها نمانند
+        task = asyncio.create_task(ask.run(text, self.ai, self.state, send))
+        self._ask_tasks.add(task)
+        task.add_done_callback(self._ask_done)
+
+    def _ask_done(self, task):
+        self._ask_tasks.discard(task)
+        if not task.cancelled() and task.exception():
+            self.counters["errors"] += 1
+            self.last_error = type(task.exception()).__name__
 
     async def on_callback(self, cq):
         cid, user = cq.get("id"), cq.get("from")
