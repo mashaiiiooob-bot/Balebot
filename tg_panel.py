@@ -421,8 +421,11 @@ class Panel:
     async def on_message(self, msg):
         chat = msg.get("chat") or {}
         text = (msg.get("text") or "").strip()
-        if self.groups and chat.get("type") in ("group", "supergroup"):
-            await self.groups.on_message(msg)
+        if chat.get("type") in ("group", "supergroup"):
+            if self.groups:
+                await self.groups.on_message(msg)
+            elif text.lower().startswith("/enable"):
+                await self._send(self.bot.send, chat["id"], "⚠️ دستیار گروه خاموش است: SUPABASE_INGEST_URL (باید شامل balebot-ingest باشد) و SUPABASE_INGEST_KEY را بررسی کن.")
             return
         if chat.get("type") != "private" or not text.startswith("/"):
             return

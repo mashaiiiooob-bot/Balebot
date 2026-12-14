@@ -167,6 +167,13 @@ class Groups:
         user = msg.get("from") or {}
         uid = int(user.get("id", 0) or 0)
         text = (msg.get("text") or msg.get("caption") or "").strip()
+        if text.lower().startswith("/enable"):
+            if (msg.get("sender_chat") or {}).get("id") == chat:
+                await self.send(chat, "⚠️ ناشناس (Anonymous) هستی. آن را خاموش کن و دوباره /enable بزن.", msg["message_id"])
+                return
+            if uid not in self.panel.ask_admins:
+                await self.send(chat, f"⚠️ شناسه‌ی {uid} در TG_ADMIN_IDS نیست.", msg["message_id"])
+                return
         if not text or user.get("is_bot"):
             return
         words = text.split(None, 1)
@@ -182,7 +189,12 @@ class Groups:
         if cmd in ("/enable", "/disable"):
             if admin and not old:
                 if cmd == "/enable":
-                    await self.db("enable", chat_id=chat, title=msg["chat"].get("title", "")[:100])
+                    try:
+                        await self.db("enable", chat_id=chat, title=msg["chat"].get("title", "")[:100])
+                    except Exception as exc:               # noqa: BLE001  دلیل را بگو (بدون URL و کلید)
+                        why = str(exc) if str(exc).startswith("groups store") else type(exc).__name__
+                        await self.send(chat, f"⚠️ اتصال به Supabase ناموفق: {why}", msg["message_id"])
+                        return
                     self.enabled.add(chat)
                     await self.send(chat, reply_to=msg["message_id"], text="✅ فعال شد. از این پس پیام‌های متنی این گروه برای حافظه‌ی دستیار ذخیره و برای پاسخ به سرویس‌های هوش مصنوعی فرستاده می‌شود.\n"
                                           "دستور: ریپلای به ربات، @نام‌ربات یا /ai\n/tasks کارهای زمان‌دار — /cancel شماره\n/disable حذف کامل حافظه‌ی گروه")

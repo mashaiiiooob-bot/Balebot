@@ -47,8 +47,11 @@ async def main():
         await g.on_message(m)
         await asyncio.gather(*g.tasks)
 
-    await say("راز"); await say("/enable")                                   # غیرمدیر نمی‌تواند فعال کند
-    assert not store.m and not store.g and not sent and not prompts
+    await say("راز")                                                         # غیرمدیر نمی‌تواند فعال کند
+    await say("/enable"); assert "TG_ADMIN_IDS" in sent[-1]["text"] and not store.g
+    assert not store.m and not store.g and not prompts
+    def broken(op, **k): raise RuntimeError("groups store HTTP 401")
+    g.store = broken; await say("/enable", uid=1); assert "HTTP 401" in sent[-1]["text"]; g.store = store
     await say("/enable", uid=1); assert store.g == {-5} and "فعال" in sent[-1]["text"]
     await say("قرار ما جمعه است"); assert len(store.m) == 1 and not prompts   # ذخیره بدون پاسخ
     await say("سلام", chat=-6); assert len(store.m) == 1                      # گروه فعال‌نشده ذخیره نمی‌شود
