@@ -109,6 +109,35 @@ async def main():
     g.hits[-5].clear(); g.hits[-5].extend([NOW[0]] * 299); await channel_post("آخرین سهمیه"); assert len(sent) == k + 1
     k = len(sent); await channel_post("بیش از سقف"); assert len(sent) == k              # ۳۰۰ در ساعت؛ بیشتر بی‌صدا رد می‌شود
     g.hits[-5].clear()
+    # تگ کردن اعضا
+    async def speak(gr, text, uid, uname=None, chat=-5):
+        n[0] += 1
+        u = {"id": uid, "first_name": f"u{uid}"}
+        if uname: u["username"] = uname
+        await gr.on_message({"chat": {"id": chat, "type": "supergroup"}, "from": u, "text": text, "message_id": n[0], "date": int(NOW[0])})
+        await asyncio.gather(*gr.tasks)
+    NOW[0] += 20
+    await speak(g, "سلام من علی‌ام", 21, "ali_x"); await speak(g, "منم سارا", 22)
+    assert store.m[-2]["sender"] == "u21 (@ali_x)" and store.m[-1]["sender"] == "u22"      # username در تاریخچه می‌ماند
+    REPLY[0] = json.dumps({"action": "answer", "reply": "سلام [[tag:21]] و [[tag:22]] و [[tag:999]]"})
+    NOW[0] += 20; await speak(g, "@mybot علی و سارا را صدا کن", 23)
+    t = sent[-1]["text"]
+    assert "سلام @ali_x و " in t and '<a href="tg://user?id=22">u22</a>' in t and "999" not in t and "[[" not in t   # ناشناخته حذف می‌شود
+    assert "REQUEST from u23 (id 23)" in prompts[-1] and "21 | u21 | @ali_x" in prompts[-1] and "22 | u22 | -" in prompts[-1]
+    assert store.m[-1]["sender"] == "ربات" and "[[tag" not in store.m[-1]["body"] and "@ali_x" in store.m[-1]["body"]
+    REPLY[0] = json.dumps({"action": "answer", "reply": "[[tag:21]]" * 12})
+    NOW[0] += 20; await speak(g, "@mybot همه", 24)
+    assert sent[-1]["text"].count("@ali_x") == groups.MAX_TAGS and sent[-1]["text"].count("u21") == 2
+    # بعد از ری‌استارت: فهرست اعضا از تاریخچه‌ی ذخیره‌شده ساخته می‌شود
+    g2 = groups.Groups(panel, store, clock=lambda: NOW[0]); g2.me, g2.username = 99, "mybot"; g2.enabled, g2.loaded = {-5}, NOW[0]
+    REPLY[0] = json.dumps({"action": "answer", "reply": "[[tag:21]] [[tag:22]]"})
+    NOW[0] += 20; await speak(g2, "@mybot بعد از ری‌استارت", 25)
+    assert "@ali_x" in sent[-1]["text"] and 'user?id=22' in sent[-1]["text"]
+    # یادآوری کار زمان‌دار سازنده را منشن می‌کند
+    store.t.append({"id": len(store.t) + 1, "chat_id": -5, "user_id": 21, "reply_to": 1, "task": "گزارش بده", "status": "pending", "attempts": 0,
+                    "due_at": dt.datetime.fromtimestamp(NOW[0] - 10, groups.TEHRAN).isoformat()})
+    REPLY[0] = "یادآوری"; await g.run_due()
+    assert "@ali_x" in sent[-1]["text"] and "یادآوری" in sent[-1]["text"] and "[[tag" not in store.m[-1]["body"]
     k = len(sent); await g.send(-5, "الف\n" * 3000, 7)
     assert len(sent) > k + 1 and all(x["reply_parameters"]["message_id"] == 7 for x in sent[k:])
     await say("/disable", uid=1); assert not store.g and not store.m

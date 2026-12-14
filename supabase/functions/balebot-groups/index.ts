@@ -18,15 +18,15 @@ const ops: Record<string, (p: any) => Promise<unknown>> = {
       user_id: p.user_id ?? null, reply_to: p.reply_to ?? null },
     { onConflict: "chat_id,message_id" })),
   context: async (p) => {
-    const recent = ok(await db.from("bg_messages").select("sender,body,at").eq("chat_id", p.chat_id).order("id", { ascending: false }).limit(200));
+    const recent = ok(await db.from("bg_messages").select("sender,body,at,user_id").eq("chat_id", p.chat_id).order("id", { ascending: false }).limit(200));
     // پیام‌های همین کاربر و جواب‌هایی که ربات به او داده (user_id جواب ربات = مخاطب)
-    const mine = ok(await db.from("bg_messages").select("sender,body,at").eq("chat_id", p.chat_id).eq("user_id", p.user_id ?? 0)
+    const mine = ok(await db.from("bg_messages").select("sender,body,at,user_id").eq("chat_id", p.chat_id).eq("user_id", p.user_id ?? 0)
       .order("id", { ascending: false }).limit(120));
     // رشته‌ی ریپلای: از پیام فعلی به عقب
     const thread: unknown[] = [];
     let next = p.reply_to;
     for (let i = 0; next && i < 12; i++) {
-      const row: any = ok(await db.from("bg_messages").select("sender,body,at,reply_to").eq("chat_id", p.chat_id).eq("message_id", next).maybeSingle());
+      const row: any = ok(await db.from("bg_messages").select("sender,body,at,reply_to,user_id").eq("chat_id", p.chat_id).eq("message_id", next).maybeSingle());
       if (!row) break;
       thread.unshift(row);
       next = row.reply_to;
@@ -35,7 +35,7 @@ const ops: Record<string, (p: any) => Promise<unknown>> = {
     const terms = (p.terms ?? []).map((t: string) => t.replace(/[^\p{L}\p{N}\u200c]/gu, "")).filter((t: string) => t.length > 2).slice(0, 6);
     let found: unknown[] = [];
     if (terms.length) {
-      found = ok(await db.from("bg_messages").select("sender,body,at").eq("chat_id", p.chat_id)
+      found = ok(await db.from("bg_messages").select("sender,body,at,user_id").eq("chat_id", p.chat_id)
         .or(terms.map((t: string) => `body.ilike.%${t}%`).join(",")).order("id", { ascending: false }).limit(30));
     }
     return { recent: recent.reverse(), mine: mine.reverse(), thread, summaries: summaries.reverse(), found: found.reverse() };
