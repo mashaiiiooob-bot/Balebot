@@ -181,7 +181,7 @@ class Groups:
         """متن پاسخ اولین مدل فعال؛ None اگر هیچ‌کدام جواب ندادند. prompt: متن یا تابع(provider)."""
         aic = self.panel.ai
         providers = list(aic.providers) if aic else []
-        order = [ask._match(n, providers) for n in ("gemini", "groq", "mistral", "nemotron", "minimax")]
+        order = [ask._match(n, providers) for n in ("groq", "gemini", "mistral", "nemotron", "minimax")]
         tried = []
         for p in [x for x in order if x] + providers:
             if p in tried or len(tried) >= 3:
