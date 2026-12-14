@@ -66,7 +66,7 @@ class FakeAI:
     def allow(s, state): return True
     def can_analyze(s, state, exclude=()): return True
     def table_ready(s, state, size=0, need=2): return s.ready_n >= need
-    def analyze_table(s, text, olds, terms, state, hints="", size=0, timeout=40.0): s.calls.append((size, bool(hints))); return list(s.results)
+    def analyze_table(s, text, olds, terms, state, hints="", size=0, timeout=40.0, grace=5.0): s.calls.append((size, bool(hints))); return list(s.results)
     def analyze(s, text, olds, terms, state, exclude=(), hints=""): s.single.append(tuple(exclude)); return (R(same=1, new=False), "single1" if not exclude else "single2")
     def judge_gate(s, text, terms, state): s.gate_calls += 1; return (False, False, 4)
 def run(ai_obj, reason=None):

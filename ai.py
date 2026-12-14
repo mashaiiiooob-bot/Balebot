@@ -139,6 +139,24 @@ def _parse_json(raw):
     return json.loads(raw)
 
 
+def _parse_loose(raw):
+    """مثل _parse_json، ولی اگر مدل قبل/بعد از JSON توضیح (یا «فکر») نوشته بود، آخرین شیء JSON معتبر را برمی‌دارد."""
+    try:
+        return _parse_json(raw)
+    except Exception:                                           # noqa: BLE001
+        pass
+    raw = raw or ""
+    dec = json.JSONDecoder()
+    for m in reversed(list(re.finditer(r"\{", raw))):
+        try:
+            obj, _ = dec.raw_decode(raw[m.start():])
+        except Exception:                                       # noqa: BLE001
+            continue
+        if isinstance(obj, dict):
+            return obj
+    raise ValueError("no json")
+
+
 def _verdict(out):
     if not isinstance(out, dict):
         return None
@@ -358,9 +376,31 @@ class OpenAICompat(Provider):
         if status != 200:
             return status, None
         try:
-            return 200, _parse_json(data["choices"][0]["message"]["content"])
+            text, fin = self._content(data)
+            try:
+                return 200, _parse_loose(text)
+            except Exception:                                  # noqa: BLE001
+                if fin != "length":
+                    return 200, None
+            # مدل «تفکری»: توکن‌ها صرف فکرکردن شد و JSON کامل نشد؛ یک بار با بودجه‌ی بزرگ‌تر
+            body["max_tokens"] = min(2000, int(body["max_tokens"]) * 3)
+            status, data = _post(f"{self.base}/chat/completions", body, {"Authorization": f"Bearer {self.key}"})
+            if status != 200:
+                return status, None
+            text, fin = self._content(data)
+            return 200, _parse_loose(text)
         except Exception:
             return 200, None
+
+    @staticmethod
+    def _content(data):
+        """(متن پاسخ، finish_reason). اگر content خالی/None بود (مدل‌های تفکری) از reasoning_content می‌خواند."""
+        ch = data["choices"][0]
+        msg = ch.get("message") or {}
+        text = msg.get("content")
+        if not (text or "").strip():
+            text = msg.get("reasoning_content") or msg.get("reasoning") or ""
+        return text or "", ch.get("finish_reason")
 
     def init(self):
         self.model = self.fallback_model
@@ -465,12 +505,12 @@ class Nvidia(OpenAICompat):
       یک سرویس می‌سازد؛ درخواست‌ها بینشان می‌چرخد و «نظر دوم» همیشه از مدلِ دیگری است.
     - سقف نرخ (پیش‌فرض ۳۸ در دقیقه، NVIDIA_RPM) برای مجموعِ همه‌ی مدل‌هاست. NVIDIA_MULTI=off: فقط یک مدل (NVIDIA_MODEL یا پیش‌فرض)."""
     name, family, base, min_interval, default_limit = "nvidia", "nvidia", "https://integrate.api.nvidia.com/v1", 1.6, 50000
-    prefer = ("llama-3.3-70b-instruct", "llama-3.1-nemotron-70b", "llama-3.1-nemotron-ultra", "llama-3.1-70b-instruct", "llama-4", "qwen",
+    prefer = ("minimax", "nemotron-3.5-lightning", "nemotron-3-ultra", "step-5", "mistral-large", "inkling-2-mini", "llama-3.3-70b-instruct", "llama-3.1-nemotron-70b", "llama-3.1-nemotron-ultra", "llama-3.1-70b-instruct", "llama-4", "qwen",
               "mistral-large", "mixtral", "deepseek", "gemma", "llama-3.1-8b", "mistral")
     fallback_model = "meta/llama-3.3-70b-instruct"
     NOT_CHAT = re.compile(r"embed|rerank|reward|guard|safety|vila|neva|vision|vlm|[-_]vl\b|clip|paligemma|kosmos|fuyu|parse|retriev|bge|e5-|"
                           r"riva|tts|asr|whisper|canary|parakeet|diffusion|sdxl|flux|cosmos|genmol|molmim|esm|alphafold|diffdock|evo2|"
-                          r"code|starcoder|usdcode|translate|nemoretriever|moderation|topic-control|content-safety", re.I)
+                          r"code|starcoder|usdcode|translate|nemoretriever|moderation|topic-control|content-safety|detect|pii|gliner|ising|calibrat|decider|molecul|protein|quantum|reasoning", re.I)
 
     def __init__(self, key, model=None, budget=None):
         super().__init__(key)
@@ -526,7 +566,16 @@ class Nvidia(OpenAICompat):
     def init(self):
         if self.model_fixed:                 # نمونه‌ی «یک مدل»: فقط آزمونِ همان مدل (فهرست‌گیری در discover انجام شده)
             self.listed = []
+            self.max_out = max(self.max_out, 400)             # مدل‌های تفکری برای آزمون به توکن بیشتری نیاز دارند
+            t0 = time.perf_counter()
             Provider.init(self)
+            try:
+                lim = float(os.environ.get("NVIDIA_MAX_LATENCY", "") or 10)
+            except ValueError:
+                lim = 10.0
+            dt = time.perf_counter() - t0
+            if self.ok and dt > lim:                          # مدلِ کند میز را عقب می‌اندازد: کنار گذاشته می‌شود
+                self.ok, self.probe = False, f"slow_{dt:.0f}s"
             return
         want = os.environ.get("NVIDIA_MODEL", "").strip()
         if want:
@@ -694,31 +743,42 @@ class AI:
     def table_ready(self, state, size=0, need=2):
         return self.mode != "off" and len(self.table_members(state, size)) >= need
 
-    def analyze_table(self, text, olds, terms, state, hints="", size=0, timeout=40.0):
-        """همه‌ی اعضای میز «هم‌زمان» تحلیل می‌کنند. خروجی: [(نام، نتیجه)] فقط پاسخ‌دهنده‌های سالم؛ عضو کند از timeout بیشتر معطل نمی‌کند."""
+    def analyze_table(self, text, olds, terms, state, hints="", size=0, timeout=40.0, grace=5.0):
+        """همه‌ی اعضای میز «هم‌زمان» تحلیل می‌کنند. خروجی: [(نام، نتیجه)] فقط پاسخ‌دهنده‌های سالم.
+        وقتی ۶۰٪ اعضا (حداقل ۲) جواب دادند، فقط grace ثانیه برای بقیه صبر می‌شود؛ عضو کند میز را عقب نمی‌اندازد (سقف کل: timeout)."""
         members = self.table_members(state, size)
         if not members:
             return []
         ex = concurrent.futures.ThreadPoolExecutor(max_workers=len(members))
         futs = {ex.submit((lambda q: q.analyze(text, olds, terms, state, hints) if hints else q.analyze(text, olds, terms, state)), p): p for p in members}
-        done, _ = concurrent.futures.wait(futs, timeout=timeout)
+
+        def _res(f):
+            try:
+                return f.result()
+            except Exception:                              # noqa: BLE001
+                return None
+        quorum = max(2, -(-len(members) * 3 // 5))
+        t0, q_at, pending, done = time.monotonic(), None, set(futs), set()
+        while pending:
+            now = time.monotonic()
+            left = timeout - (now - t0)
+            if q_at is not None:
+                left = min(left, grace - (now - q_at))
+            if left <= 0:
+                break
+            d, pending = concurrent.futures.wait(pending, timeout=left, return_when=concurrent.futures.FIRST_COMPLETED)
+            done |= d
+            if q_at is None and sum(1 for f in done if _res(f) is not None) >= quorum:
+                q_at = time.monotonic()
         ex.shutdown(wait=False, cancel_futures=True)
         out = []
-        for f in done:
-            p = futs[f]
-            try:
-                res = f.result()
-            except Exception:                              # noqa: BLE001
-                res = None
+        for f, p in futs.items():
+            res = _res(f) if f in done else None
             if res is None:
                 self._count(f"{p.name}_error")
             else:
                 self._count(f"{p.name}_analyst_ok")
                 out.append((p.name, res))
-        for f, p in futs.items():
-            if f not in done:
-                self._count(f"{p.name}_error")
-        out.sort(key=lambda x: [q.name for q in members].index(x[0]))
         return out
 
     def can_analyze(self, state, exclude=()):

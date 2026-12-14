@@ -71,6 +71,8 @@ jobs:
           ROUNDTABLE: ${{ vars.ROUNDTABLE }}
           ROUNDTABLE_SIZE: ${{ vars.ROUNDTABLE_SIZE }}
           ROUNDTABLE_MIN: ${{ vars.ROUNDTABLE_MIN }}
+          ROUNDTABLE_GRACE: ${{ vars.ROUNDTABLE_GRACE }}
+          NVIDIA_MAX_LATENCY: ${{ vars.NVIDIA_MAX_LATENCY }}
           ROUNDTABLE_TIMEOUT: ${{ vars.ROUNDTABLE_TIMEOUT }}
           COUNCIL: ${{ vars.COUNCIL }}
           DUP_SOLO_SIM: ${{ vars.DUP_SOLO_SIM }}

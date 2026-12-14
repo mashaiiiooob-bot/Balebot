@@ -370,7 +370,7 @@ async def _analyze_or_table(text, olds, state, ops):
     """(res, first, tbl): اگر میز گرد تشکیل شد (≥ ROUNDTABLE_MIN پاسخ‌دهنده) tbl = نتیجه‌ی رأی‌گیری؛ وگرنه مسیر قدیمی (تک‌مدل) و tbl=None."""
     if settings.ROUNDTABLE and getattr(AIC, "supports_table", False):
         hints = council.render(ops) if ops else ""
-        members = await asyncio.to_thread(AIC.analyze_table, text, olds, settings.DROP_WORDS, state, hints, settings.ROUNDTABLE_SIZE, settings.ROUNDTABLE_TIMEOUT)
+        members = await asyncio.to_thread(AIC.analyze_table, text, olds, settings.DROP_WORDS, state, hints, settings.ROUNDTABLE_SIZE, settings.ROUNDTABLE_TIMEOUT, settings.ROUNDTABLE_GRACE)
         if len(members) >= settings.ROUNDTABLE_MIN:
             tbl = council.table(members, _member_verdict)
             STATS["table_runs"] = STATS.get("table_runs", 0) + 1

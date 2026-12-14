@@ -63,6 +63,7 @@ ROUNDTABLE = _get("ROUNDTABLE", "on").lower() not in ("0", "off", "false", "no",
 _rt = _get("ROUNDTABLE_SIZE", "5").lower()
 ROUNDTABLE_SIZE = 0 if _rt in ("all", "0", "همه") else max(2, int(_rt)) if _rt.isdigit() else 5     # 0 = همه‌ی مدل‌های در دسترس
 ROUNDTABLE_MIN = max(2, int(_get("ROUNDTABLE_MIN", "2") or 2))      # کمتر از این پاسخ‌دهنده ⇒ مسیر قدیمی (تک‌مدل + نظر دوم)
+ROUNDTABLE_GRACE = float(_get("ROUNDTABLE_GRACE", "5") or 5)   # بعد از رسیدن حدنصاب (۶۰٪ اعضا)، این‌قدر برای اعضای کند صبر می‌شود
 ROUNDTABLE_TIMEOUT = float(_get("ROUNDTABLE_TIMEOUT", "40") or 40)
 COUNCIL = _get("COUNCIL", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # شورا: نظر بقیه‌ی لایه‌ها به تحلیل‌گر داده می‌شود و در تأیید حذف رأی مستقل است
 AUDIT_PER_DAY = int(_get("AUDIT_PER_DAY", "40"))   # تعداد نمونه‌ی پیام‌های ردشده‌ی قوانین که هوش مصنوعی برای ممیزی می‌خواند
