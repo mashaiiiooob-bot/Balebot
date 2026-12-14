@@ -88,6 +88,27 @@ async def main():
     await asyncio.gather(*g.tasks)
     chain = prompts[-1].split("reply chain you are continuing")[1]
     assert "رنگ من آبی است" in chain and "پاسخ اول" in chain and sent[-1]["reply_parameters"]["message_id"] == n[0]
+    # پست چنل که خودکار به گروه فوروارد شده: تحلیل ربات به صورت ریپلای (کامنت) روی همان پست
+    assert groups.PER_HOUR == 300
+    async def channel_post(text, chat=-5, age=0, title="چنل خبر"):
+        n[0] += 1
+        await g.on_message({"chat": {"id": chat, "type": "supergroup"}, "from": {"id": 777000, "first_name": "Telegram"}, "sender_chat": {"id": -100123, "title": title},
+                            "is_automatic_forward": True, "text": text, "message_id": n[0], "date": int(NOW[0] - age)})
+        await asyncio.gather(*g.tasks)
+        return n[0]
+    REPLY[0] = "تحلیل: این خبر یعنی ..."
+    k, kp = len(sent), len(prompts); NOW[0] += 20
+    pid = await channel_post("قیمت دلار امروز تغییر کرد")
+    assert len(sent) == k + 1 and sent[-1]["reply_parameters"]["message_id"] == pid and "تحلیل" in sent[-1]["text"]
+    assert "CHANNEL POST from چنل خبر" in prompts[-1] and "قیمت دلار امروز تغییر کرد" in prompts[-1] and len(prompts) == kp + 1
+    assert store.m[-2]["sender"] == "چنل خبر" and store.m[-1]["sender"] == "ربات" and store.m[-1]["reply_to"] == pid
+    k = len(sent); await channel_post("پست قدیمی", age=7200); assert len(sent) == k      # پست قدیمی تحلیل نمی‌شود
+    await channel_post("پست گروه غیرفعال", chat=-6); assert len(sent) == k              # گروه فعال‌نشده
+    panel.ai.providers = []; await channel_post("بدون مدل"); assert len(sent) == k      # بدون مدل: هیچ پیام خطایی برای پست چنل
+    panel.ai.providers = [q]
+    g.hits[-5].clear(); g.hits[-5].extend([NOW[0]] * 299); await channel_post("آخرین سهمیه"); assert len(sent) == k + 1
+    k = len(sent); await channel_post("بیش از سقف"); assert len(sent) == k              # ۳۰۰ در ساعت؛ بیشتر بی‌صدا رد می‌شود
+    g.hits[-5].clear()
     k = len(sent); await g.send(-5, "الف\n" * 3000, 7)
     assert len(sent) > k + 1 and all(x["reply_parameters"]["message_id"] == 7 for x in sent[k:])
     await say("/disable", uid=1); assert not store.g and not store.m
