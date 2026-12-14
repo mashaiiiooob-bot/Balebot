@@ -191,7 +191,13 @@ class Groups:
             tried.append(p)
             try:
                 body = prompt(p) if callable(prompt) else prompt
-                ok, text = await asyncio.get_running_loop().run_in_executor(self.pool, ask._call, p, body)
+                future = asyncio.get_running_loop().run_in_executor(self.pool, ask._call, p, body)
+                if p == order[0]:
+                    ok, text = await asyncio.wait_for(future, timeout=3.0)
+                else:
+                    ok, text = await future
+            except asyncio.TimeoutError:
+                continue
             except Exception:                              # noqa: BLE001
                 continue
             if ok:
