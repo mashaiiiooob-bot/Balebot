@@ -49,8 +49,9 @@ jobs:
         run: |
           ( while sleep 60; do bash save_state.sh || true; done ) &
           SAVER=$!
-          python poll.py ${{ github.event.inputs.test_bale == 'true' && '--test-bale' || '' }}
-          CODE=$?
+          # با || خطای poll.py شل (bash -e) را زودتر نمی‌بندد و ذخیره‌کننده‌ی پس‌زمینه متوقف می‌شود
+          CODE=0
+          python poll.py ${{ github.event.inputs.test_bale == 'true' && '--test-bale' || '' }} || CODE=$?
           kill $SAVER 2>/dev/null || true
           exit $CODE
         env:
@@ -146,7 +147,7 @@ jobs:
           POLL_INTERVAL: ${{ vars.POLL_INTERVAL }}
           BACKFILL_LIMIT: ${{ vars.BACKFILL_LIMIT }}
           PROFANITY_MIN_LEVEL: ${{ vars.PROFANITY_MIN_LEVEL }}
-          DUP_MANAGER: 'on' # [dup_manager]
+          DUP_MANAGER: ${{ vars.DUP_MANAGER }} # [dup_manager]
           DUP_POLICY: ${{ vars.DUP_POLICY }} # [dup_manager]
 
       - name: Save state

@@ -1,0 +1,162 @@
+name: Balebot poll
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_bale:
+        description: "فقط یک پیام آزمایشی به بله بفرست"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+# فقط یک اجرا در هر لحظه؛ اجرای بعدی صف می‌شود تا بلافاصله پس از پایان قبلی شروع شود (کمترین فاصله)
+concurrency:
+  group: balebot
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      # اگر گیت‌هاب زمان‌بندی را به‌خاطر بی‌فعالی غیرفعال کرده باشد، دوباره فعالش می‌کند
+      - name: Keep schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable poll.yml -R "${{ github.repository }}" || true
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          ref: state
+          path: state
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Poll Telegram and forward to Bale
+        id: poll
+        run: |
+          ( while sleep 60; do bash save_state.sh || true; done ) &
+          SAVER=$!
+          python poll.py ${{ github.event.inputs.test_bale == 'true' && '--test-bale' || '' }}
+          CODE=$?
+          kill $SAVER 2>/dev/null || true
+          exit $CODE
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          BALE_BOT_TOKEN: ${{ secrets.BALE_BOT_TOKEN }}
+          BALE_ADMIN_CHAT: ${{ secrets.BALE_ADMIN_CHAT }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+          SOURCES: ${{ secrets.SOURCES }}
+          SOURCES_EXTRA: ${{ secrets.SOURCES_EXTRA }}
+          SOURCES_REMOVE: ${{ secrets.SOURCES_REMOVE }}
+          SOURCES_ADD: ${{ secrets.SOURCES_ADD }}
+          BLOCKLIST: ${{ secrets.BLOCKLIST }}
+          DROP_WORDS: ${{ secrets.DROP_WORDS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DROP_NOT_NEWSWORTHY: ${{ vars.DROP_NOT_NEWSWORTHY }}
+          ROUNDTABLE: ${{ vars.ROUNDTABLE }}
+          ROUNDTABLE_SIZE: ${{ vars.ROUNDTABLE_SIZE }}
+          ROUNDTABLE_MIN: ${{ vars.ROUNDTABLE_MIN }}
+          ROUNDTABLE_GRACE: ${{ vars.ROUNDTABLE_GRACE }}
+          NVIDIA_MAX_LATENCY: ${{ vars.NVIDIA_MAX_LATENCY }}
+          ROUNDTABLE_TIMEOUT: ${{ vars.ROUNDTABLE_TIMEOUT }}
+          COUNCIL: ${{ vars.COUNCIL }}
+          DUP_SOLO_SIM: ${{ vars.DUP_SOLO_SIM }}
+          AI_MODE: ${{ secrets.AI_MODE || 'on' }}
+          AI_STRATEGY: ${{ secrets.AI_STRATEGY }}
+          AI_GATE: ${{ secrets.AI_GATE || 'on' }}
+          MIN_IMPORTANCE: ${{ vars.MIN_IMPORTANCE }}
+          DEDUPE_ENGINE: ${{ vars.DEDUPE_ENGINE }}
+          SEMANTIC_MODE: ${{ vars.SEMANTIC_MODE }}
+          ANALYST_MODE: ${{ vars.ANALYST_MODE }}
+          AUDIT_PER_DAY: ${{ vars.AUDIT_PER_DAY }}
+          AI_LIMIT_GEMINI: ${{ vars.AI_LIMIT_GEMINI }}
+          AI_LIMIT_GROQ: ${{ vars.AI_LIMIT_GROQ }}
+          AI_LIMIT_CLOUDFLARE: ${{ vars.AI_LIMIT_CLOUDFLARE }}
+          MAX_PER_HOUR: ${{ vars.MAX_PER_HOUR }}
+          DEFER_MODE: ${{ vars.DEFER_MODE }}
+          DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
+          DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
+          DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
+          STORY_MODE: ${{ vars.STORY_MODE || 'on' }}
+          STORY_SIM: ${{ vars.STORY_SIM }}
+          STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
+          STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
+          TAIL_PATTERNS: ${{ secrets.TAIL_PATTERNS }}
+          TAIL_LEARN: ${{ vars.TAIL_LEARN }}
+          TAIL_LEARN_MIN: ${{ vars.TAIL_LEARN_MIN }}
+          STRIP_URLS: ${{ vars.STRIP_URLS }}
+          TEXT_ONLY_SOURCES: ${{ secrets.TEXT_ONLY_SOURCES }}
+          PROMO_LOOP: ${{ secrets.PROMO_LOOP }}
+          PROMO_TEXT: ${{ secrets.PROMO_TEXT }}
+          PROMO_INTERVAL: ${{ secrets.PROMO_INTERVAL }}
+          PROMO_VISIBLE: ${{ secrets.PROMO_VISIBLE }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_DESTINATION: ${{ vars.TG_DESTINATION }}
+          TG_SIGNATURE: ${{ vars.TG_SIGNATURE }}
+          TG_MAX_AGE_HOURS: ${{ vars.TG_MAX_AGE_HOURS }}
+          TG_ADMIN_IDS: ${{ secrets.TG_ADMIN_IDS }}
+          TG_STATS_CHANNEL: ${{ vars.TG_STATS_CHANNEL }}
+          SUPABASE_INGEST_URL: ${{ secrets.SUPABASE_INGEST_URL }}
+          SUPABASE_INGEST_KEY: ${{ secrets.SUPABASE_INGEST_KEY }}
+          EMBED_PREFER: ${{ vars.EMBED_PREFER }}
+          GEMINI_EMBED_MODEL: ${{ vars.GEMINI_EMBED_MODEL }}
+          ADMIN_BRAIN: ${{ vars.ADMIN_BRAIN }}
+          ADMIN_BRAIN_URL: ${{ secrets.ADMIN_BRAIN_URL }}
+          BRAIN_HOURS: ${{ vars.BRAIN_HOURS }}
+          BRAIN_OLD_AFTER_H: ${{ vars.BRAIN_OLD_AFTER_H }}
+          BRAIN_OLD_MARGIN: ${{ vars.BRAIN_OLD_MARGIN }}
+          BRAIN_RETENTION_DAYS: ${{ vars.BRAIN_RETENTION_DAYS }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+          NVIDIA_RPM: ${{ vars.NVIDIA_RPM }}
+          NEWS_GATE: ${{ vars.NEWS_GATE }}
+          CHANNEL_TOPIC: ${{ vars.CHANNEL_TOPIC }}
+          NVIDIA_MODELS: ${{ vars.NVIDIA_MODELS }}
+          NVIDIA_MODELS_MAX: ${{ vars.NVIDIA_MODELS_MAX }}
+          NVIDIA_MULTI: ${{ vars.NVIDIA_MULTI }}
+          AI_LIMIT_NVIDIA: ${{ vars.AI_LIMIT_NVIDIA }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DROP_WORDS_EXTRA: ${{ secrets.DROP_WORDS_EXTRA }}
+          BLOCKLIST_EXTRA: ${{ secrets.BLOCKLIST_EXTRA }}
+          BALE_DESTINATION: ${{ vars.BALE_DESTINATION }}
+          RESET_TOKEN: ${{ vars.RESET_TOKEN }}
+          SIGNATURE: ${{ vars.SIGNATURE }}
+          LOOP_SECONDS: ${{ vars.LOOP_SECONDS }}
+          POLL_INTERVAL: ${{ vars.POLL_INTERVAL }}
+          BACKFILL_LIMIT: ${{ vars.BACKFILL_LIMIT }}
+          PROFANITY_MIN_LEVEL: ${{ vars.PROFANITY_MIN_LEVEL }}
+          DUP_MANAGER: ${{ vars.DUP_MANAGER }} # [dup_manager]
+          DUP_POLICY: ${{ vars.DUP_POLICY }} # [dup_manager]
+
+      - name: Save state
+        if: always()
+        run: bash save_state.sh
+
+      # اجرای بعدی را بلافاصله شروع می‌کند تا به cron گیت‌هاب وابسته نباشیم.
+      # فقط وقتی اجرا موفق بوده؛ در خطا cron دوباره راه می‌اندازد (جلوگیری از حلقه‌ی خطا).
+      - name: Chain next run
+        if: steps.poll.outcome == 'success' && github.event.inputs.test_bale != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run poll.yml --ref "${{ github.ref_name }}" -R "${{ github.repository }}"
