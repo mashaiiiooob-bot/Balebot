@@ -317,6 +317,7 @@ class Panel:
         self._admin_cache = None
         self._lock = asyncio.Lock()
         self._stop = False
+        self.groups = None              # groups.Groups (در poll وصل می‌شود)
         self.ai = None                  # ai.AI فعالِ پروژه (در poll وصل می‌شود)
         self.ask_admins = ask.admin_ids()  # /ask فقط TG_ADMIN_IDS (صاحب نشست خودکار اضافه نمی‌شود)
         self._ask_tasks = set()
@@ -420,6 +421,9 @@ class Panel:
     async def on_message(self, msg):
         chat = msg.get("chat") or {}
         text = (msg.get("text") or "").strip()
+        if self.groups and chat.get("type") in ("group", "supergroup"):
+            await self.groups.on_message(msg)
+            return
         if chat.get("type") != "private" or not text.startswith("/"):
             return
         cmd = text.split()[0].split("@")[0].lower()
@@ -527,7 +531,8 @@ class Panel:
                 self.state.dirty = True
                 # پس از ری‌استارت، دستورهای قدیمی (>۲ دقیقه) اجرا نمی‌شوند
                 m = u.get("message") or (u.get("callback_query") or {}).get("message") or {}
-                if m.get("date") and self.clock() - int(m["date"]) > 120 and "callback_query" not in u:
+                if m.get("date") and self.clock() - int(m["date"]) > 120 and "callback_query" not in u \
+                        and not (self.groups and (m.get("chat") or {}).get("type") in ("group", "supergroup")):   # حافظه‌ی گروه پیام قدیمی‌تر را هم ثبت می‌کند
                     continue
                 try:
                     await self.handle(u)

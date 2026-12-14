@@ -35,6 +35,7 @@ from promo import promo_loop
 from state import State
 from telegram_out import FanoutBale, TelegramLane
 import tg_panel
+import groups
 import supa_sink
 import tail_learn
 import council
@@ -1418,6 +1419,10 @@ async def run():
             panel.ai = AIC                                # برای /ask
             panel_tasks = [asyncio.create_task(panel.run()), asyncio.create_task(panel.snapshot_loop())]
             log.info("Telegram panel enabled (%d admin(s))", len(panel.admins))
+            panel.groups = groups.build(panel)         # دستیار گروه (اگر Supabase تنظیم شده باشد)
+            if panel.groups:
+                panel_tasks.append(asyncio.create_task(panel.groups.run()))
+                log.info("Group assistant enabled")
         if settings.PROMO_LOOP == "on":
             promo_task = asyncio.create_task(promo_loop(bale, state, promo_stop, settings.BALE_DESTINATION,
                                                         settings.PROMO_TEXT, settings.PROMO_INTERVAL, settings.PROMO_VISIBLE))

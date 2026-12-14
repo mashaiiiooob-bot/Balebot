@@ -1,0 +1,93 @@
+import asyncio, collections, datetime as dt, json, os, sys, tempfile, time
+from types import SimpleNamespace as NS
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+import ai, groups
+from state import State
+
+class Mem:
+    def __init__(s): s.g, s.m, s.t = set(), [], []
+    def __call__(s, op, **k):
+        if op == "groups": return [{"chat_id": c} for c in s.g]
+        if op == "enable": s.g.add(k["chat_id"])
+        if op == "disable": s.g.discard(k["chat_id"]); s.m.clear(); s.t.clear()
+        if op == "add_msg": s.m.append(k)
+        if op == "context":
+            rows = [x for x in s.m if x["chat_id"] == k["chat_id"]]; by = {x["message_id"]: x for x in rows}; thread, nxt = [], k.get("reply_to")
+            while nxt in by and len(thread) < 12: thread.insert(0, by[nxt]); nxt = by[nxt].get("reply_to")
+            return {"recent": rows, "mine": [x for x in rows if x.get("user_id") == k.get("user_id")], "thread": thread, "summaries": [], "found": []}
+        if op == "add_task": s.t.append(dict(k, id=len(s.t) + 1, status="pending", attempts=0)); return {"id": len(s.t)}
+        if op == "list_tasks": return [t for t in s.t if t["status"] == "pending"]
+        if op == "claim_due": return [t for t in s.t if t["status"] == "pending" and dt.datetime.fromisoformat(t["due_at"]).timestamp() <= NOW[0]]
+        if op == "finish_task": s.t[k["id"] - 1].update(status="done" if k["ok"] else "pending")
+        if op == "cancel_task":
+            t = s.t[k["id"] - 1]
+            if k["is_admin"] or k["user_id"] == t["user_id"]: t["status"] = "cancelled"; return 1
+            return 0
+
+NOW = [time.time()]
+REPLY = [""]
+prompts, sent = [], []
+def post(url, body, headers=None, timeout=20):
+    prompts.append(body["messages"][0]["content"])
+    return 200, {"choices": [{"message": {"content": REPLY[0]}}]}
+ai._post = post
+
+async def main():
+    q = ai.Groq("k"); q.model = "m"
+    panel = NS(ai=NS(providers=[q]), state=State(os.path.join(tempfile.mkdtemp(), "s.json")), ask_admins={1},
+               counters=collections.Counter(), last_error=None, bot=NS(_post=lambda m, p: (sent.append(p), {"message_id": 1000 + len(sent)})[1]))
+    store = Mem()
+    g = groups.Groups(panel, store, clock=lambda: NOW[0]); g.me, g.username = 99, "mybot"
+    n = [0]
+    async def say(text, uid=2, chat=-5, age=0, reply_bot=False):
+        n[0] += 1
+        m = {"chat": {"id": chat, "type": "supergroup"}, "from": {"id": uid, "first_name": f"u{uid}"}, "text": text,
+             "message_id": n[0], "date": int(NOW[0] - age)}
+        if reply_bot: m["reply_to_message"] = {"from": {"id": 99}, "text": "قبلی"}
+        await g.on_message(m)
+        await asyncio.gather(*g.tasks)
+
+    await say("راز"); await say("/enable")                                   # غیرمدیر نمی‌تواند فعال کند
+    assert not store.m and not store.g and not sent and not prompts
+    await say("/enable", uid=1); assert store.g == {-5} and "فعال" in sent[-1]["text"]
+    await say("قرار ما جمعه است"); assert len(store.m) == 1 and not prompts   # ذخیره بدون پاسخ
+    await say("سلام", chat=-6); assert len(store.m) == 1                      # گروه فعال‌نشده ذخیره نمی‌شود
+
+    REPLY[0] = json.dumps({"action": "answer", "reply": "جمعه <است>"})
+    NOW[0] += 20; await say("@mybot قرار کی بود؟", uid=3)
+    assert "قرار ما جمعه است" in prompts[-1] and sent[-1]["text"] == "جمعه &lt;است&gt;"
+    k = len(prompts); await say("@mybotx سلام", uid=4); await say("/ai@otherbot x", uid=4); assert len(prompts) == k
+    NOW[0] += 20; await say("ادامه بده", reply_bot=True); assert len(prompts) == k + 1
+    await say("/ai دوباره"); assert len(prompts) == k + 1 and "⏳" in sent[-1]["text"]   # فاصله‌ی هر کاربر
+
+    due = dt.datetime.fromtimestamp(NOW[0], groups.TEHRAN) + dt.timedelta(days=60)
+    REPLY[0] = json.dumps({"action": "schedule", "due": f"{due:%Y-%m-%d %H:%M}", "task": "نتیجه قرار را گزارش کن", "reply": "ok"})
+    NOW[0] += 20; await say("/ai دو ماه دیگر نتیجه را بده", uid=7)
+    assert store.t and "ثبت شد (#1)" in sent[-1]["text"]
+    await say("/cancel 1", uid=8); assert store.t[0]["status"] == "pending"
+    await say("/tasks", uid=8); assert "#1" in sent[-1]["text"]
+    k = len(sent); await g.run_due(); assert len(sent) == k                   # هنوز موعد نرسیده
+    NOW[0] += 61 * 86400; REPLY[0] = "گزارش"
+    await g.run_due(); assert store.t[0]["status"] == "done" and "گزارش" in sent[-1]["text"]
+    k = len(sent); await say("/ai قدیمی", age=7200); assert len(sent) == k and store.m[-1]["body"] == "/ai قدیمی"
+
+    REPLY[0] = json.dumps({"action": "schedule", "due": "2000-01-01 00:00", "task": "x"})
+    await say("/ai دیروز", uid=9); assert len(store.t) == 1 and "متوجه نشدم" in sent[-1]["text"]
+    panel.ai.providers = []; NOW[0] += 20; await say("/ai سلام", uid=9); assert "در دسترس نیست" in sent[-1]["text"]
+    # ریپلای روی جواب ربات: رشته‌ی قبلی در حافظه و جواب تازه هم ریپلای
+    panel.ai.providers = [q]; REPLY[0] = json.dumps({"action": "answer", "reply": "پاسخ اول"})
+    NOW[0] += 20; await say("/ai رنگ من آبی است", uid=5); first = 1000 + len(sent)
+    assert sent[-1]["reply_parameters"]["message_id"] == n[0]
+    REPLY[0] = json.dumps({"action": "answer", "reply": "پاسخ دوم"})
+    NOW[0] += 20; n[0] += 1
+    await g.on_message({"chat": {"id": -5, "type": "supergroup"}, "from": {"id": 6, "first_name": "u6"}, "text": "یعنی چه؟",
+                        "message_id": n[0], "date": int(NOW[0]), "reply_to_message": {"message_id": first, "from": {"id": 99}, "text": "پاسخ اول"}})
+    await asyncio.gather(*g.tasks)
+    chain = prompts[-1].split("reply chain you are continuing")[1]
+    assert "رنگ من آبی است" in chain and "پاسخ اول" in chain and sent[-1]["reply_parameters"]["message_id"] == n[0]
+    k = len(sent); await g.send(-5, "الف\n" * 3000, 7)
+    assert len(sent) > k + 1 and all(x["reply_parameters"]["message_id"] == 7 for x in sent[k:])
+    await say("/disable", uid=1); assert not store.g and not store.m
+    print("ALL GROUPS OK")
+
+asyncio.run(main())
