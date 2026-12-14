@@ -1,0 +1,966 @@
+{
+ "generated_utc": "2026-12-14 11:24",
+ "reports": {
+  "groq": "۱) نقش من: من یک مدل هوش مصنوعی هستم که در رله‌کردن اخبار تلگرام به‌عنوان تحلیل‌گر اولیه عمل می‌کنم؛ وظیفه‌ام تشخیص محتوای ممنوع، تبلیغاتی، تکراری یا مهم است. \n۲) عملکرد من: از زمان ۲۰۲۶‑۱۱‑۰۹ تا کنون ۱۳۶۰۸ درخواست پردازش کرده‌ام؛ از این تعداد ۱۰۷۹۳ درخواست بدون خطا (ok) و ۲۸۱۵ درخواست خطا (error) با نرخ خطای ۰٫۲۰۷ داشته‌ام. زمان تاخیر میانه (p50) ۶۵۸ ms و تاخیر ۹۵ درصدی ۱۰۷۷ ms است. دقت نسبت به قوانین: ۴۷۷ مثبت واقعی (tp)، ۸۰۲ منفی واقعی (fn)، ۲ مثبت کاذب (fp) و ۱۱۵ منفی کاذب (tn)؛ یادآوری (recall) ۰٫۳۷ و هشدار کاذب (false_alarm) ۰٫۰۲. \n۳) مشکل‌ها و محدودیت‌ها: نرخ خطا ۲۰٫۷٪ هنوز بالا است و برخی مدل‌های دیگر فقط داده‌های محدود (مثلاً nvidia_minimaxai_minimax_m3_1_flash با ۱۴ نمونه) دارند؛ همچنین برخی مقادیر مانند \"probe_at_startup\" فقط \"ok\" است و جزئیات بیشتر در دسترس نیست. \n۴) یک پیشنهاد: برای کاهش نرخ خطا و بهبود یادآوری، به‌خصوص در مواردی که \"fn\" زیاد است، می‌توانیم الگوریتم فیلتر را با داده‌های آموزشی جدید و بازخوردهای تحلیل‌گر (مثلاً ۶۲۴۲ veto تأیید شده) تقویت کنیم.",
+  "gemini": "۱) نقش من: من مدل gemini-3.5-flash-lite هستم و به عنوان یکی از اجزای ربات بازپخش اخبار تلگرام، پست‌ها را بررسی می‌کنم تا مشخص شود ممنوع، تبلیغ، تکراری یا مهم هستند. جایگاه من در صف جایگزینی ۶ از ۶ است.\n۲) عملکرد من: از زمان سنجش در تاریخ 2026-11-09 03:31، تعداد ۱۶۱۸۳ درخواست دریافت کرده‌ام که ۱۳۲۶۱ مورد موفق و ۲۹۲۲ مورد خطا داشته است. نرخ خطای من ۰.۱۸۱ و میانگین تاخیر نمونه‌ها ۸۳۲ میلی‌ثانیه (p50) بوده است. میزان فراخوانی من (recall) معادل ۰.۴۴ و هشدار اشتباه (false_alarm) من ۰.۰۴ گزارش شده است.\n۳) مشکل‌ها و محدودیت‌ها: تعداد خطاهای من قابل توجه است و سهمیه روزانه من ۵۲۶ از ۸۰۰ مصرف شده است. همچنین توافق من با سایر مدل‌ها متغیر بوده، از جمله با کلادفلر ۰.۸۶ و با گروق ۰.۹۱ است.\n۴) یک پیشنهاد: پیشنهاد می‌کنم برای کاهش خطاهای ارتباطی و بهبود پایداری، زیرساخت شبکه و مدیریت صف درخواست‌ها بازبینی شود تا کارایی کلی ربات افزایش یابد."
+ },
+ "errors": {
+  "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": "پاسخ نامعتبر (http 200)",
+  "nvidia_nvidia_nemotron_3_ultra_550b_a55b": "پاسخ نامعتبر (http 0)",
+  "nvidia_stepfun_ai_step_5_preview": "پاسخ نامعتبر (http 200)",
+  "nvidia_thinkingmachines_inkling_2_mini": "پاسخ نامعتبر (http 200)",
+  "nvidia_minimaxai_minimax_m3_1_flash": "سرویس در شروع پاسخ نداد (http_503)",
+  "nvidia_mistralai_mistral_large_4_1t_a52b": "سرویس در شروع پاسخ نداد (slow_13s)",
+  "nvidia_google_gemma_3_12b_it": "سرویس در شروع پاسخ نداد (http_404)",
+  "nvidia_google_gemma_3_4b_it": "سرویس در شروع پاسخ نداد (http_404)",
+  "nvidia_moonshotai_kimi_k3_1_pro": "سرویس در شروع پاسخ نداد (http_503)",
+  "nvidia_nvidia_nemotron_3_5_bolt_e4b": "سرویس در شروع پاسخ نداد (http_400)",
+  "cloudflare": "سرویس در شروع پاسخ نداد (http_410)"
+ },
+ "facts": {
+  "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+   "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": "1 of 6",
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 250,
+   "ok": 3,
+   "errors": 247,
+   "error_rate": 0.988,
+   "latency_ms": {
+    "p50": 14318,
+    "p95": 17081,
+    "samples": 3
+   },
+   "daily_quota": {
+    "used_today": 258,
+    "limit": 0
+   },
+   "this_run_counters": {
+    "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b_error": 94
+   },
+   "accuracy_vs_rules": {
+    "tp": 2,
+    "fn": 0,
+    "fp": 0,
+    "tn": 0,
+    "err": 54,
+    "recall": 1.0,
+    "false_alarm": null
+   },
+   "agreement_with_other_models": {
+    "cloudflare": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "gemini": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_minimaxai_minimax_m3_1_flash": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_mistralai_mistral_large_4_1t_a52b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_stepfun_ai_step_5_preview": {
+     "agree": 1,
+     "of": 1,
+     "rate": 1.0
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+   "model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": "2 of 6",
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 260,
+   "ok": 111,
+   "errors": 149,
+   "error_rate": 0.573,
+   "latency_ms": {
+    "p50": 22665,
+    "p95": 30564,
+    "samples": 100
+   },
+   "daily_quota": {
+    "used_today": 266,
+    "limit": 0
+   },
+   "this_run_counters": {
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b_analyst_ok": 34,
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b_error": 57
+   },
+   "accuracy_vs_rules": {
+    "tp": 9,
+    "fn": 14,
+    "fp": 1,
+    "tn": 6,
+    "err": 35,
+    "recall": 0.39,
+    "false_alarm": 0.14
+   },
+   "agreement_with_other_models": {
+    "cloudflare": {
+     "agree": 18,
+     "of": 20,
+     "rate": 0.9
+    },
+    "gemini": {
+     "agree": 23,
+     "of": 24,
+     "rate": 0.96
+    },
+    "groq": {
+     "agree": 5,
+     "of": 5,
+     "rate": 1.0
+    },
+    "nvidia_minimaxai_minimax_m3_1_flash": {
+     "agree": 20,
+     "of": 28,
+     "rate": 0.71
+    },
+    "nvidia_mistralai_mistral_large_4_1t_a52b": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_stepfun_ai_step_5_preview": {
+     "agree": 5,
+     "of": 5,
+     "rate": 1.0
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+     "agree": 8,
+     "of": 8,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_stepfun_ai_step_5_preview": {
+   "model": "stepfun-ai/step-5-preview",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": "3 of 6",
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 263,
+   "ok": 17,
+   "errors": 246,
+   "error_rate": 0.935,
+   "latency_ms": {
+    "p50": 22180,
+    "p95": 36559,
+    "samples": 17
+   },
+   "daily_quota": {
+    "used_today": 273,
+    "limit": 0
+   },
+   "this_run_counters": {
+    "nvidia_stepfun_ai_step_5_preview_error": 100
+   },
+   "accuracy_vs_rules": {
+    "tp": 5,
+    "fn": 1,
+    "fp": 0,
+    "tn": 0,
+    "err": 55,
+    "recall": 0.83,
+    "false_alarm": null
+   },
+   "agreement_with_other_models": {
+    "cloudflare": {
+     "agree": 4,
+     "of": 4,
+     "rate": 1.0
+    },
+    "gemini": {
+     "agree": 5,
+     "of": 5,
+     "rate": 1.0
+    },
+    "groq": {
+     "agree": 1,
+     "of": 1,
+     "rate": 1.0
+    },
+    "nvidia_minimaxai_minimax_m3_1_flash": {
+     "agree": 6,
+     "of": 6,
+     "rate": 1.0
+    },
+    "nvidia_mistralai_mistral_large_4_1t_a52b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+     "agree": 1,
+     "of": 1,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+     "agree": 5,
+     "of": 5,
+     "rate": 1.0
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+     "agree": 5,
+     "of": 5,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_thinkingmachines_inkling_2_mini": {
+   "model": "thinkingmachines/inkling-2-mini",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": "4 of 6",
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 271,
+   "ok": 59,
+   "errors": 212,
+   "error_rate": 0.782,
+   "latency_ms": {
+    "p50": 5328,
+    "p95": 13434,
+    "samples": 59
+   },
+   "daily_quota": {
+    "used_today": 279,
+    "limit": 0
+   },
+   "this_run_counters": {
+    "nvidia_thinkingmachines_inkling_2_mini_analyst_ok": 17,
+    "nvidia_thinkingmachines_inkling_2_mini_error": 94,
+    "nvidia_thinkingmachines_inkling_2_mini_gate_ok": 1
+   },
+   "accuracy_vs_rules": {
+    "tp": 10,
+    "fn": 1,
+    "fp": 0,
+    "tn": 0,
+    "err": 48,
+    "recall": 0.91,
+    "false_alarm": null
+   },
+   "agreement_with_other_models": {
+    "cloudflare": {
+     "agree": 8,
+     "of": 8,
+     "rate": 1.0
+    },
+    "gemini": {
+     "agree": 10,
+     "of": 10,
+     "rate": 1.0
+    },
+    "groq": {
+     "agree": 1,
+     "of": 1,
+     "rate": 1.0
+    },
+    "nvidia_minimaxai_minimax_m3_1_flash": {
+     "agree": 11,
+     "of": 11,
+     "rate": 1.0
+    },
+    "nvidia_mistralai_mistral_large_4_1t_a52b": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+     "agree": 8,
+     "of": 8,
+     "rate": 1.0
+    },
+    "nvidia_stepfun_ai_step_5_preview": {
+     "agree": 5,
+     "of": 5,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "groq": {
+   "model": "openai/gpt-oss-120b",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": "5 of 6",
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 13608,
+   "ok": 10793,
+   "errors": 2815,
+   "error_rate": 0.207,
+   "latency_ms": {
+    "p50": 658,
+    "p95": 1077,
+    "samples": 100
+   },
+   "daily_quota": {
+    "used_today": 148,
+    "limit": 800
+   },
+   "this_run_counters": {
+    "groq_analyst_ok": 11,
+    "groq_error": 19
+   },
+   "accuracy_vs_rules": {
+    "tp": 477,
+    "fn": 802,
+    "fp": 2,
+    "tn": 115,
+    "err": 309,
+    "recall": 0.37,
+    "false_alarm": 0.02
+   },
+   "agreement_with_other_models": {
+    "cloudflare": {
+     "agree": 752,
+     "of": 880,
+     "rate": 0.85
+    },
+    "gemini": {
+     "agree": 557,
+     "of": 614,
+     "rate": 0.91
+    },
+    "nvidia_minimaxai_minimax_m3_1_flash": {
+     "agree": 7,
+     "of": 14,
+     "rate": 0.5
+    },
+    "nvidia_nvidia_ising_calibration_1_5_31b": {
+     "agree": 4,
+     "of": 6,
+     "rate": 0.67
+    },
+    "nvidia_nvidia_nemotron_3_nano_omni_30b_a3b_reasoning": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+     "agree": 5,
+     "of": 5,
+     "rate": 1.0
+    },
+    "nvidia_stepfun_ai_step_5_preview": {
+     "agree": 1,
+     "of": 1,
+     "rate": 1.0
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+     "agree": 1,
+     "of": 1,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "gemini": {
+   "model": "gemini-3.5-flash-lite",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": "6 of 6",
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 16183,
+   "ok": 13261,
+   "errors": 2922,
+   "error_rate": 0.181,
+   "latency_ms": {
+    "p50": 832,
+    "p95": 2236,
+    "samples": 100
+   },
+   "daily_quota": {
+    "used_today": 526,
+    "limit": 800
+   },
+   "this_run_counters": {
+    "gemini_analyst_ok": 74,
+    "gemini_error": 34,
+    "gemini_gate_ok": 4
+   },
+   "accuracy_vs_rules": {
+    "tp": 841,
+    "fn": 1089,
+    "fp": 41,
+    "tn": 933,
+    "err": 343,
+    "recall": 0.44,
+    "false_alarm": 0.04
+   },
+   "agreement_with_other_models": {
+    "cloudflare": {
+     "agree": 1784,
+     "of": 2086,
+     "rate": 0.86
+    },
+    "groq": {
+     "agree": 557,
+     "of": 614,
+     "rate": 0.91
+    },
+    "nvidia_minimaxai_minimax_m3_1_flash": {
+     "agree": 31,
+     "of": 48,
+     "rate": 0.65
+    },
+    "nvidia_mistralai_mistral_large_4_1t_a52b": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_ising_calibration_1_5_31b": {
+     "agree": 1,
+     "of": 2,
+     "rate": 0.5
+    },
+    "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_nano_omni_30b_a3b_reasoning": {
+     "agree": 1,
+     "of": 1,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+     "agree": 23,
+     "of": 24,
+     "rate": 0.96
+    },
+    "nvidia_stepfun_ai_step_5_preview": {
+     "agree": 5,
+     "of": 5,
+     "rate": 1.0
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+     "agree": 10,
+     "of": 10,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_minimaxai_minimax_m3_1_flash": {
+   "model": "minimaxai/minimax-m3.1-flash",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": null,
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 265,
+   "ok": 230,
+   "errors": 35,
+   "error_rate": 0.132,
+   "latency_ms": {
+    "p50": 2983,
+    "p95": 16566,
+    "samples": 100
+   },
+   "daily_quota": {
+    "used_today": 273,
+    "limit": 0
+   },
+   "this_run_counters": {
+    "nvidia_minimaxai_minimax_m3_1_flash_analyst_ok": 65,
+    "nvidia_minimaxai_minimax_m3_1_flash_error": 31,
+    "nvidia_minimaxai_minimax_m3_1_flash_gate_ok": 2
+   },
+   "accuracy_vs_rules": {
+    "tp": 24,
+    "fn": 16,
+    "fp": 13,
+    "tn": 10,
+    "err": 3,
+    "recall": 0.6,
+    "false_alarm": 0.57
+   },
+   "agreement_with_other_models": {
+    "cloudflare": {
+     "agree": 27,
+     "of": 39,
+     "rate": 0.69
+    },
+    "gemini": {
+     "agree": 31,
+     "of": 48,
+     "rate": 0.65
+    },
+    "groq": {
+     "agree": 7,
+     "of": 14,
+     "rate": 0.5
+    },
+    "nvidia_mistralai_mistral_large_4_1t_a52b": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_ising_calibration_1_5_31b": {
+     "agree": 1,
+     "of": 6,
+     "rate": 0.17
+    },
+    "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_nano_omni_30b_a3b_reasoning": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+     "agree": 20,
+     "of": 28,
+     "rate": 0.71
+    },
+    "nvidia_stepfun_ai_step_5_preview": {
+     "agree": 6,
+     "of": 6,
+     "rate": 1.0
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+     "agree": 11,
+     "of": 11,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_mistralai_mistral_large_4_1t_a52b": {
+   "model": "mistralai/mistral-large-4-1t-a52b",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": null,
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 251,
+   "ok": 3,
+   "errors": 248,
+   "error_rate": 0.988,
+   "latency_ms": {
+    "p50": 10073,
+    "p95": 18008,
+    "samples": 3
+   },
+   "daily_quota": {
+    "used_today": 261,
+    "limit": 0
+   },
+   "this_run_counters": {
+    "nvidia_mistralai_mistral_large_4_1t_a52b_error": 107
+   },
+   "accuracy_vs_rules": {
+    "tp": 3,
+    "fn": 0,
+    "fp": 0,
+    "tn": 0,
+    "err": 57,
+    "recall": 1.0,
+    "false_alarm": null
+   },
+   "agreement_with_other_models": {
+    "cloudflare": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "gemini": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "nvidia_minimaxai_minimax_m3_1_flash": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "nvidia_stepfun_ai_step_5_preview": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_google_gemma_3_12b_it": {
+   "model": "google/gemma-3-12b-it",
+   "probe_at_startup": "http_404",
+   "my_place_in_failover_order": null,
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 0,
+   "ok": 0,
+   "errors": 0,
+   "error_rate": null,
+   "latency_ms": {
+    "p50": null,
+    "p95": null,
+    "samples": 0
+   },
+   "daily_quota": {
+    "used_today": 0,
+    "limit": 0
+   },
+   "this_run_counters": {},
+   "accuracy_vs_rules": {
+    "tp": 0,
+    "fn": 0,
+    "fp": 0,
+    "tn": 0,
+    "err": 0,
+    "recall": null,
+    "false_alarm": null
+   },
+   "agreement_with_other_models": {},
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_google_gemma_3_4b_it": {
+   "model": "google/gemma-3-4b-it",
+   "probe_at_startup": "http_404",
+   "my_place_in_failover_order": null,
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 0,
+   "ok": 0,
+   "errors": 0,
+   "error_rate": null,
+   "latency_ms": {
+    "p50": null,
+    "p95": null,
+    "samples": 0
+   },
+   "daily_quota": {
+    "used_today": 0,
+    "limit": 0
+   },
+   "this_run_counters": {},
+   "accuracy_vs_rules": {
+    "tp": 0,
+    "fn": 0,
+    "fp": 0,
+    "tn": 0,
+    "err": 0,
+    "recall": null,
+    "false_alarm": null
+   },
+   "agreement_with_other_models": {},
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_moonshotai_kimi_k3_1_pro": {
+   "model": "moonshotai/kimi-k3.1-pro",
+   "probe_at_startup": "http_0",
+   "my_place_in_failover_order": null,
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 14,
+   "ok": 0,
+   "errors": 14,
+   "error_rate": 1.0,
+   "latency_ms": {
+    "p50": null,
+    "p95": null,
+    "samples": 0
+   },
+   "daily_quota": {
+    "used_today": 14,
+    "limit": 0
+   },
+   "this_run_counters": {},
+   "accuracy_vs_rules": {
+    "tp": 0,
+    "fn": 0,
+    "fp": 0,
+    "tn": 0,
+    "err": 5,
+    "recall": null,
+    "false_alarm": null
+   },
+   "agreement_with_other_models": {},
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "nvidia_nvidia_nemotron_3_5_bolt_e4b": {
+   "model": "nvidia/nemotron-3.5-bolt-e4b",
+   "probe_at_startup": "http_400",
+   "my_place_in_failover_order": null,
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 0,
+   "ok": 0,
+   "errors": 0,
+   "error_rate": null,
+   "latency_ms": {
+    "p50": null,
+    "p95": null,
+    "samples": 0
+   },
+   "daily_quota": {
+    "used_today": 0,
+    "limit": 0
+   },
+   "this_run_counters": {},
+   "accuracy_vs_rules": {
+    "tp": 0,
+    "fn": 0,
+    "fp": 0,
+    "tn": 0,
+    "err": 0,
+    "recall": null,
+    "false_alarm": null
+   },
+   "agreement_with_other_models": {},
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  },
+  "cloudflare": {
+   "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+   "probe_at_startup": "ok",
+   "my_place_in_failover_order": null,
+   "measured_since_utc": "2026-11-09 03:31",
+   "requests": 11594,
+   "ok": 10801,
+   "errors": 793,
+   "error_rate": 0.068,
+   "latency_ms": {
+    "p50": 2522,
+    "p95": 4649,
+    "samples": 100
+   },
+   "daily_quota": {
+    "used_today": 264,
+    "limit": 400
+   },
+   "this_run_counters": {
+    "cloudflare_analyst_ok": 17,
+    "cloudflare_error": 12
+   },
+   "accuracy_vs_rules": {
+    "tp": 1038,
+    "fn": 1058,
+    "fp": 244,
+    "tn": 1006,
+    "err": 119,
+    "recall": 0.5,
+    "false_alarm": 0.2
+   },
+   "agreement_with_other_models": {
+    "gemini": {
+     "agree": 1784,
+     "of": 2086,
+     "rate": 0.86
+    },
+    "groq": {
+     "agree": 752,
+     "of": 880,
+     "rate": 0.85
+    },
+    "nvidia_minimaxai_minimax_m3_1_flash": {
+     "agree": 27,
+     "of": 39,
+     "rate": 0.69
+    },
+    "nvidia_mistralai_mistral_large_4_1t_a52b": {
+     "agree": 3,
+     "of": 3,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_ising_calibration_1_5_31b": {
+     "agree": 0,
+     "of": 1,
+     "rate": 0.0
+    },
+    "nvidia_nvidia_nemotron_3_5_lightning_30b_a3b": {
+     "agree": 2,
+     "of": 2,
+     "rate": 1.0
+    },
+    "nvidia_nvidia_nemotron_3_ultra_550b_a55b": {
+     "agree": 18,
+     "of": 20,
+     "rate": 0.9
+    },
+    "nvidia_stepfun_ai_step_5_preview": {
+     "agree": 4,
+     "of": 4,
+     "rate": 1.0
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+     "agree": 8,
+     "of": 8,
+     "rate": 1.0
+    }
+   },
+   "system_wide_counts": {
+    "seen": 72801,
+    "sent": 8192,
+    "duplicate": 3138,
+    "analyst_calls": 10299,
+    "analyst_veto_confirmed": 6242,
+    "analyst_veto_overruled": 1790,
+    "analyst_rescued": 15,
+    "low_importance": 6321,
+    "ai_skipped": 2888
+   }
+  }
+ }
+}
