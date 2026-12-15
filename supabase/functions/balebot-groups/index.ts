@@ -83,15 +83,38 @@ const ops: Record<string, (p: any) => Promise<unknown>> = {
   },
 };
 
+// مقایسه‌ی ثابت‌زمان کلید (هش SHA-256 هر دو طرف، سپس XOR) تا طول/محتوای کلید از زمان پاسخ لو نرود
+const enc = new TextEncoder();
+async function sameKey(a: string, b: string): Promise<boolean> {
+  const [x, y] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const xa = new Uint8Array(x), ya = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < xa.length; i++) diff |= xa[i] ^ ya[i];
+  return diff === 0;
+}
+
 Deno.serve(async (req) => {
   const key = Deno.env.get("GROUPS_KEY");
-  if (!key || req.headers.get("x-ingest-key") !== key) return new Response("unauthorized", { status: 401 });
+  const got = req.headers.get("x-ingest-key");
+  if (!key || !got || !(await sameKey(got, key))) return new Response("unauthorized", { status: 401 });
+  if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+  let p: any;
   try {
-    const p = await req.json();
-    if (!Object.hasOwn(ops, p.op)) return new Response("bad op", { status: 400 });
+    p = await req.json();
+  } catch {
+    return new Response("bad request", { status: 400 });
+  }
+  if (!p || typeof p !== "object" || typeof p.op !== "string" || !Object.hasOwn(ops, p.op)) {
+    return new Response("bad op", { status: 400 });
+  }
+  try {
     return Response.json({ data: (await ops[p.op](p)) ?? null });
   } catch (e) {
-    console.error(e);
+    // فقط کد/نوع خطا لاگ می‌شود، نه متن کامل (ممکن است داده‌ی پیام‌ها را داشته باشد)؛ به کلاینت پیام عمومی می‌رسد
+    console.error("groups op failed:", p.op, (e as any)?.code ?? (e as Error)?.name ?? "unknown");
     return new Response("error", { status: 500 });
   }
 });

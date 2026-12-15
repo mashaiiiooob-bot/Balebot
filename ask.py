@@ -79,20 +79,20 @@ def _reserve(p, state):
     return None
 
 
-def _call(p, question):
+def _call(p, question, timeout=TIMEOUT):
     """درخواست متن آزاد به API همان سرویس. خروجی: (ok, متن)."""
     if p.name == "gemini":
         body = {"contents": [{"role": "user", "parts": [{"text": question}]}],
                 "generationConfig": {"maxOutputTokens": MAX_TOKENS}}
         if p.backend == "gl":
-            status, data = ai._post(f"{ai.GL}/models/{p.model}:generateContent", body, {"x-goog-api-key": p.key}, timeout=TIMEOUT)
+            status, data = ai._post(f"{ai.GL}/models/{p.model}:generateContent", body, {"x-goog-api-key": p.key}, timeout=timeout)
         else:
-            status, data = ai._post(f"{ai.VX}/{p.model}:generateContent?key={p.key}", body, timeout=TIMEOUT)
+            status, data = ai._post(f"{ai.VX}/{p.model}:generateContent?key={p.key}", body, timeout=timeout)
     else:
         body = {"model": p.model, "max_tokens": MAX_TOKENS, "messages": [{"role": "user", "content": question}]}
         if "gpt-oss" in (p.model or ""):
             body["reasoning_effort"] = "low"
-        status, data = ai._post(f"{p.base}/chat/completions", body, {"Authorization": f"Bearer {p.key}"}, timeout=TIMEOUT)
+        status, data = ai._post(f"{p.base}/chat/completions", body, {"Authorization": f"Bearer {p.key}"}, timeout=timeout)
     if status != 200:
         return False, f"خطای API ({'شبکه/مهلت' if not status else 'HTTP %d' % status})"
     try:
