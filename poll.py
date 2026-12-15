@@ -33,6 +33,7 @@ import ai as ai_mod
 import semantic
 from promo import promo_loop
 from state import State
+import outbox
 from telegram_out import FanoutBale, TelegramLane
 import tg_panel
 import groups
@@ -49,7 +50,7 @@ log = logging.getLogger("balebot")
 STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "contest": 0, "duplicate": 0, "sent": 0, "failed": 0,
          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
          "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "table_runs": 0, "table_members": 0, "table_split": 0, "table_fallback": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
-         "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0}
+         "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0, "ledger_dup": 0, "delivery_unknown": 0}
 AIC = None
 ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
 SEM = {"olds": [], "c": None, "emb": None, "mem": semantic.Memory(), "cal": semantic.Calibrator(), "mode": "off", "vec": None, "top": None}   # معنایی (فقط RAM + کالیبراسیون)
@@ -57,6 +58,7 @@ SENT_TS = deque(maxlen=300)   # زمان ارسال‌های اخیر (برای 
 SINK = supa_sink.from_env()      # آمار/رویدادها به Supabase (بدون env غیرفعال)؛ هرگز ارسال را مختل نمی‌کند
 BRAIN = admin_brain.from_env()    # ادمین هوشمند: حافظه‌ی چندروزه (ADMIN_BRAIN=off|shadow|on؛ پیش‌فرض off)
 DUPMGR = dup_manager.from_env() # [dup_manager]
+LEDGER = outbox.NullLedger()     # دفتر تحویل (outbox.py): دروازه‌ی قطعیِ «محتوای یکسان» + ادعای ارسال؛ در run() فعال می‌شود
 GATE_IMP = {"v": None}        # اهمیتِ پیامِ در حال بررسی (از دروازه)
 STORY_META = {"n": 0, "fu": "", "of": 0}   # «ماجرا»ی پیامِ در حال بررسی: n = پست‌های ارسال‌شده‌ی هم‌ماجرا، fu/of = قضاوت تحلیل‌گر (برای هر پیام صفر می‌شود)
 # ---- قطعی/خطای سراسری Bale: پیام‌ها رد نمی‌شوند؛ ربات صبر می‌کند و دوباره تلاش می‌کند ----
@@ -164,6 +166,28 @@ async def forward(bale, message, text, tmpdir, text_only=False):
                 os.remove(media_path)
             except OSError:
                 pass
+
+
+def ledger_key(msg, text, text_only=False):
+    """کلید قطعیِ محتوا: متن نرمال‌شده + (اگر مدیا فرستاده می‌شود) نوع و اندازه‌ی فایل."""
+    kind, size = "", 0
+    try:
+        if getattr(msg, "media", None) and not text_only:
+            kind, size = media_kind(msg), (getattr(msg.file, "size", 0) or 0)
+    except Exception:                                   # noqa: BLE001
+        pass
+    return LEDGER.key(text, kind, size)
+
+
+async def forward_once(bale, msg, text, tmpdir, text_only, lkey, ref):
+    """forward() با ضمانت «حداکثر یک‌بار»: ادعای ثبت‌شده (و پایدار) پیش از ارسال؛ خطای نامشخص دوباره فرستاده نمی‌شود."""
+    async def _go():
+        await forward(bale, msg, text, tmpdir, text_only)
+    await outbox.send_once(LEDGER, lkey, ref, _go)
+
+
+def skip_kind(exc):
+    return "ledger_dup" if isinstance(exc, outbox.AlreadyDelivered) else "delivery_unknown"
 
 
 async def alert(bale, state, code, text):
@@ -645,7 +669,10 @@ async def send_deferred(bale, state, it, client):
         brain_remember(key, msg, text, sig, "rejected", reason)
         return
     try:
-        await forward(bale, msg, text, it["tmpdir"], it["text_only"])
+        await forward_once(bale, msg, text, it["tmpdir"], it["text_only"], ledger_key(msg, text, it["text_only"]), f"dq:{msg_id}")
+    except outbox.Skip as exc:
+        STATS[skip_kind(exc)] += 1
+        return
     except Exception as exc:                    # noqa: BLE001  (شکست در ارسال صف: دیگر تلاش نمی‌شود؛ خبر در حال کهنه‌شدن است)
         STATS["defer_failed"] += 1
         SINK.event(key[:12], msg.id, "failed", _http_code(exc) or type(exc).__name__)
@@ -688,7 +715,10 @@ async def drain_deferred(bale, state, client, tmpdir):
                 brain_remember(key, msg, text, sig, "rejected", reason)
                 continue
             try:
-                await forward(bale, msg, text, best["tmpdir"], best["text_only"])
+                await forward_once(bale, msg, text, best["tmpdir"], best["text_only"], ledger_key(msg, text, best["text_only"]), f"dq:{msg.id}")
+            except outbox.Skip as exc:
+                STATS[skip_kind(exc)] += 1
+                continue
             except Exception as exc:                    # noqa: BLE001
                 STATS["defer_failed"] += 1
                 SINK.event(key[:12], msg.id, "failed", _http_code(exc) or type(exc).__name__)
@@ -977,6 +1007,7 @@ def apply_reset(state):
         return False
     state.data["checkpoints"].clear()
     state.data["fails"].clear()
+    state.data.get("ledger", {}).clear()           # «شروع تازه» (مثلاً مقصد عوض شده): محتوای قبلاً-ارسال‌شده به مقصد قبلی نباید جلوی مقصد جدید را بگیرد
     state.data["reset_token"] = tok
     state.dirty = True
     state.save()
@@ -1101,6 +1132,9 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         _dm = DUPMGR.begin(key, msg, STATS) # [dup_manager]
         reason, sig = ("too_old", None) if too_old else classify(raw, text, state)
         _dm.step("classify", reason) # [dup_manager]
+        lkey = ledger_key(msg, text, text_only)
+        if reason in (None, "duplicate") and LEDGER.known(lkey):
+            reason = "ledger_dup"        # همین محتوا قبلاً رفته یا ادعای ارسالش ثبت شده: رد قطعی؛ مراحل AI اصلاً اجرا نمی‌شوند
         analysed = False
         gated = False
         if reason in (None, "duplicate"):
@@ -1150,7 +1184,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
             brain_remember(key, msg, text, sig, "rejected", reason)
         else:
             try:
-                await forward(bale, msg, text, tmpdir, text_only)
+                await forward_once(bale, msg, text, tmpdir, text_only, lkey, f"{tag}:{msg.id}")
                 state.add_seen(sig, time.time())
                 RECENT.append({"w": set(sig["w"]), "n": set(sig["n"]), "p": set(sig.get("p", [])), "text": text[:700], "t": time.time()})
                 del RECENT[:-40]
@@ -1167,6 +1201,17 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
                 if getattr(msg, "date", None):
                     LAT_E2E.append((datetime.now(timezone.utc) - msg.date).total_seconds() * 1000)
                 log.info("Forwarded source=%s", tag)
+            except outbox.Skip as exc:
+                # نه خطاست و نه ارسال: یا تکرارِ قطعی (ledger_dup) یا ارسالِ نامشخص (delivery_unknown). در هر دو «تمام‌شده» حساب می‌شود
+                # و checkpoint جلو می‌رود؛ شکست/تلاش مجدد ثبت نمی‌شود (همان چیزی که تکراری می‌ساخت).
+                kind = skip_kind(exc)
+                STATS[kind] += 1
+                _dm.finish(state, kind)
+                SINK.event(key[:12], msg.id, "rejected", kind)
+                brain_remember(key, msg, text, sig, "rejected", kind)
+                if kind == "delivery_unknown":
+                    log.warning("Delivery unconfirmed source=%s; not re-sending (LEDGER_AMBIGUOUS=%s)", tag, LEDGER.policy)
+                    await alert(bale, state, "delivery_unknown", "a send ended with an unconfirmed result (timeout/disconnect) and was NOT re-sent to avoid a duplicate. Check the channel; see status.json delivery_unknown.")
             except FloodWaitError:
                 raise
             except Exception as exc:
@@ -1349,6 +1394,9 @@ async def run():
     )
     bale = BaleClient(os.environ["BALE_BOT_TOKEN"].strip())
     state = State(settings.STATE_FILE)
+    global LEDGER
+    LEDGER = outbox.Ledger(state)
+    log.info("Delivery ledger on (policy=%s, durable=%s, entries=%d)", LEDGER.policy, LEDGER.durable, len(LEDGER.d))
     tg_lane = TelegramLane.from_env(state)       # مسیر دوم: ربات تلگرام → کانال تلگرام (اگر تنظیم شده باشد)
     tg_task = None
     if tg_lane:
@@ -1469,6 +1517,7 @@ async def run():
             if BRAIN.enabled:
                 BASE_STATUS["brain"] = BRAIN.status_info()
             BASE_STATUS["dupmgr"] = DUPMGR.status_info() # [dup_manager]
+            BASE_STATUS["ledger"] = LEDGER.stats()
             if SINK.enabled:
                 BASE_STATUS["supabase"] = SINK.status_info()
                 SINK.status(os.environ.get("GITHUB_RUN_ID"), int((time.time() - STARTED) / 60), STATS,

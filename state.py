@@ -44,6 +44,7 @@ class State:
         self.data = {"version": STATE_VERSION, "hmac_key_version": HMAC_KEY_VERSION, "checkpoints": {}, "fails": {}, "alerts": {}, "seen": [], "metrics": {}, "reset_token": "", "tg_seen": {},
                      "dm_log": [], "dm_restore": [], # [dup_manager]
                      "paused": False, "tgstats": [], "panel_offset": 0, "panel_last": {}, "ai": {}, "defer_q": []}
+        self.data["ledger"] = {}   # دفتر تحویل (outbox.py): فقط هش؛ عمداً در فهرست HMAC نیست تا بازگشت به نسخه‌ی قدیمی state را دور نیندازد
         self.dirty = False
         if self.path.exists():
             try:
@@ -93,6 +94,9 @@ class State:
                         self.data["hmac_key_version"] = loaded.get("hmac_key_version", HMAC_KEY_VERSION)
                         self.data["defer_q"] = loaded.get("defer_q", [])
                         dup_manager.load_into(self.data, loaded) # [dup_manager]
+                        led = loaded.get("ledger")
+                        if isinstance(led, dict):
+                            self.data["ledger"] = {k: v for k, v in led.items() if isinstance(v, dict) and v.get("s") in ("sending", "sent")}
                         tl = loaded.get("tail_learn")                                    # امضاهای یادگرفته‌شده‌ی هر منبع (فقط هش)؛ ساختارِ خراب نادیده گرفته می‌شود
                         if isinstance(tl, dict):
                             self.data["tail_learn"] = {k: {h: r for h, r in v.items() if isinstance(r, dict) and isinstance(r.get("b", []), list)}

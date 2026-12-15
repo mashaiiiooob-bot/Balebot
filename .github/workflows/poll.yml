@@ -142,6 +142,9 @@ jobs:
           BLOCKLIST_EXTRA: ${{ secrets.BLOCKLIST_EXTRA }}
           BALE_DESTINATION: ${{ vars.BALE_DESTINATION }}
           RESET_TOKEN: ${{ vars.RESET_TOKEN }}
+          LEDGER_AMBIGUOUS: ${{ vars.LEDGER_AMBIGUOUS }}
+          LEDGER_TTL_H: ${{ vars.LEDGER_TTL_H }}
+          LEDGER_DURABLE: ${{ vars.LEDGER_DURABLE }}
           SIGNATURE: ${{ vars.SIGNATURE }}
           LOOP_SECONDS: ${{ vars.LOOP_SECONDS }}
           POLL_INTERVAL: ${{ vars.POLL_INTERVAL }}
