@@ -19,7 +19,7 @@ MODS = {f[:-3] for f in os.listdir(ROOT) if f.endswith(".py")}
 BASE = "قیمت بنزین از امروز در تهران افزایش یافت و سهمیه‌بندی جدید اعمال می‌شود"
 OLD = "وزیر نفت درباره افزایش تولید نفت در نشست اوپک سخن گفت و توافق جدیدی را اعلام کرد"
 HIGH = "وزیر نفت درباره افزایش تولید نفت در نشست اوپک سخن گفت و توافق جدیدی را اعلام کرد و گفت آماده است"
-STAGES = ["classify", "semantic", "analyst_gate", "ai", "dupmgr", "ratecap", "deliver"]
+STAGES = ["classify", "semantic", "analyst", "ai", "dupmgr", "gate", "ratecap", "deliver"]
 
 
 def copy_project():
@@ -247,8 +247,8 @@ def test_every_message_has_all_eight_stages_with_status_and_reason():
         t = dict((n, (s, w)) for n, s, w in trace(env, state, 3))             # «سلام» = not_news
         assert t["classify"] == ("REJECT", "not_news") and t["semantic"] == ("SKIPPED", "prior_reject:not_news") and t["deliver"][0] == "SKIPPED"
         t = dict((n, (s, w)) for n, s, w in trace(env, state, 2))             # ارسال‌شده
-        assert t["classify"][0] == "PASS" and t["semantic"] == ("SKIPPED", "semantic_off") and t["analyst_gate"] == ("SKIPPED", "analyst_gate_off")
-        assert t["ai"] == ("SKIPPED", "ai_off") and t["dupmgr"][0] == "PASS" and t["ratecap"] == ("SKIPPED", "ratecap_off") and t["deliver"] == ("PASS", "")
+        assert t["classify"][0] == "PASS" and t["semantic"] == ("SKIPPED", "semantic_off") and t["analyst"] == ("SKIPPED", "analyst_off") and t["gate"] == ("SKIPPED", "gate_off")
+        assert t["ai"] == ("SKIPPED", "ai_off") and t["dupmgr"][0] == "PASS" and t["ratecap"][0] == "PASS" and t["deliver"] == ("PASS", "")
         assert rec(state, 5)["out"] == "rejected:duplicate" and dict((n, (s, w)) for n, s, w in trace(env, state, 5))["dupmgr"][0] == "REJECT"
         assert len(bale.sent) == 1
 

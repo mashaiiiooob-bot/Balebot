@@ -753,9 +753,11 @@ async def apply_gate(text, state):
     return None
 
 
-async def apply_analyst_and_gate(text, sig, state, olds):
+async def apply_analyst_and_gate(text, sig, state, olds, prior=None):
     """اجرای همزمان تحلیل‌گر (analyst) و دروازه (gate) برای کاهش تأخیر.
     هر دو banned/ad/importance را چک می‌کنند؛ سخت‌گیرانه‌ترین نتیجه برمی‌گرداند.
+    prior = حکم قبلیِ قوانین/معنایی (None یا "duplicate"). اگر AI تصمیمی نگیرد (خاموش/خطا/شلوغ) همین حکم حفظ می‌شود؛
+    قبلاً در این حالت حکم «تکراری» پاک می‌شد و پیام تکراری ارسال می‌شد.
     خروجی: (reason, analysed) — reason=None یعنی ارسال شود."""
     GATE_IMP["v"] = None
 
@@ -763,7 +765,7 @@ async def apply_analyst_and_gate(text, sig, state, olds):
     gate_enabled = AIC is not None and AIC.mode != "off" and AIC.gate != "off"
 
     if not analyst_enabled and not gate_enabled:
-        return None, False
+        return prior, False
 
     table_on = bool(analyst_enabled and settings.ROUNDTABLE and getattr(AIC, "table_ready", None)
                     and AIC.table_ready(state, settings.ROUNDTABLE_SIZE, settings.ROUNDTABLE_MIN))
@@ -777,7 +779,7 @@ async def apply_analyst_and_gate(text, sig, state, olds):
         await asyncio.sleep(2)
     else:
         STATS["ai_skipped"] += 1
-        return None, False
+        return prior, False
 
     async def run_analyst():
         if not analyst_enabled:
@@ -854,7 +856,7 @@ async def apply_analyst_and_gate(text, sig, state, olds):
         return analyst_verdict, analysed
     if gate_verdict is not None:
         return gate_verdict, analysed
-    return None, analysed
+    return (None if analysed else prior), analysed   # تحلیل‌گر تصمیم نگرفت ⇒ حکم قبلی (مثلاً duplicate) می‌ماند
 
 
 def bench_update(results, positive):
@@ -1109,7 +1111,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
                 # اجرای همزمان analyst + gate برای کاهش تأخیر
                 olds = list(SEM["olds"]) or ([c[2]["text"] for c in ai_candidates(sig, time.time(), state)] if reason == "duplicate" else [])
                 gated = True                    # دروازه‌ی AI داخل apply_analyst_and_gate اجرا شد (موفق یا ناموفق)؛ دوباره صدا زده نمی‌شود
-                reason, analysed = await apply_analyst_and_gate(text, sig, state, olds)
+                reason, analysed = await apply_analyst_and_gate(text, sig, state, olds, prior=reason)
                 _dm.step("analyst_gate", reason, env=_dm_env(), analysed=analysed) # [dup_manager]
                 if not analysed:
                     reason = await apply_ai(reason, sig, text, state)
@@ -1119,6 +1121,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
             # تشخیص معنایی «قطعی» تصمیم گرفت و تحلیل‌گر/دروازه‌ی ادغام‌شده اصلاً اجرا نشد: فیلتر AI (تبلیغ/ممنوعه/اهمیت) باید همچنان اجرا شود.
             # (قبلاً بعد از بلوک dup_manager برای هر پیامِ «تحلیل‌نشده» اجرا می‌شد؛ ادغامِ gate داخل `if not decided` آن را برای اکثر پیام‌های جدید حذف کرده بود)
             reason = await apply_gate(text, state)
+            _dm.step("gate", reason, env=_dm_env()) # [dup_manager]
         if reason in (None, "duplicate"): # [dup_manager]
             reason = DUPMGR.review(reason, sig, text, state, key, msg, analysed=analysed, sem_top=SEM["top"], sem_hi=SEM["cal"].thresholds()[1], recent=RECENT, stats=STATS, trace=_dm) # [dup_manager]
             _dm.step("dupmgr", reason) # [dup_manager]

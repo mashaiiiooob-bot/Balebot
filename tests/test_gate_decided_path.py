@@ -27,7 +27,7 @@ def scenario(sem, gate_result=("ad",), combined=None):
     async def fake_sem(reason, sig, text, state): return sem
     async def fake_gate(text, state):
         calls["gate"] += 1; poll.GATE_IMP["v"] = 4; return gate_result[0] if gate_result[0] else None
-    async def fake_combined(text, sig, state, olds):
+    async def fake_combined(text, sig, state, olds, prior=None):
         calls["combined"] += 1; return combined
     poll.apply_semantic, poll.apply_gate, poll.apply_analyst_and_gate = fake_sem, fake_gate, fake_combined
     poll.AIC = None; poll.ANALYST["on"] = False

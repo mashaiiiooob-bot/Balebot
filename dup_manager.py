@@ -201,7 +201,18 @@ class Trace:
                 self.decided = bool(decided)
             if analysed is not None:
                 self.analysed = bool(analysed)
-            self.put(name, *self._judge(name, prev, reason, d, env))
+            if name == "analyst_gate":
+                # poll.py تحلیل‌گر و دروازه را همزمان و در یک تابع اجرا می‌کند؛ اینجا به دو ردیفِ جدا شکسته می‌شود
+                confirmed = d["analyst_veto_confirmed"] > 0
+                after_a = reason if confirmed else (None if self.analysed else prev)   # دیدِ خودِ تحلیل‌گر
+                after_g = None if (confirmed or reason == prev) else reason            # سهمِ دروازه
+                self.put("analyst", *self._judge("analyst", prev, after_a, d, env))
+                if confirmed:
+                    self.put("gate", SKIPPED, "prior_reject:" + str(reason))             # حکم تحلیل‌گر مقدم است
+                else:
+                    self.put("gate", *self._judge("gate", prev, after_g, d, env))
+            else:
+                self.put(name, *self._judge(name, prev, reason, d, env))
             self.reason = reason
         except Exception:  # noqa: BLE001  ثبت هرگز مسیر پیام را مختل نمی‌کند
             self.mgr.c["errors"] += 1
