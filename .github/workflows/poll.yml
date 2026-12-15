@@ -77,9 +77,9 @@ jobs:
           ROUNDTABLE_TIMEOUT: ${{ vars.ROUNDTABLE_TIMEOUT }}
           COUNCIL: ${{ vars.COUNCIL }}
           DUP_SOLO_SIM: ${{ vars.DUP_SOLO_SIM }}
-          AI_MODE: 'on'
+          AI_MODE: ${{ vars.AI_MODE || 'shadow' }}
           AI_STRATEGY: ${{ secrets.AI_STRATEGY }}
-          AI_GATE: 'on'
+          AI_GATE: ${{ vars.AI_GATE || 'shadow' }}
           MIN_IMPORTANCE: ${{ vars.MIN_IMPORTANCE }}
           DEDUPE_ENGINE: ${{ vars.DEDUPE_ENGINE }}
           SEMANTIC_MODE: ${{ vars.SEMANTIC_MODE }}
@@ -93,7 +93,7 @@ jobs:
           DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
           DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
           DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
-          STORY_MODE: 'on'
+          STORY_MODE: ${{ vars.STORY_MODE || 'shadow' }}
           STORY_SIM: ${{ vars.STORY_SIM }}
           STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
           STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
@@ -117,7 +117,7 @@ jobs:
           SUPABASE_INGEST_KEY: ${{ secrets.SUPABASE_INGEST_KEY }}
           EMBED_PREFER: ${{ vars.EMBED_PREFER }}
           GEMINI_EMBED_MODEL: ${{ vars.GEMINI_EMBED_MODEL }}
-          ADMIN_BRAIN: 'on'
+          ADMIN_BRAIN: ${{ vars.ADMIN_BRAIN || 'shadow' }}
           ADMIN_BRAIN_URL: ${{ secrets.ADMIN_BRAIN_URL }}
           BRAIN_HOURS: ${{ vars.BRAIN_HOURS }}
           BRAIN_OLD_AFTER_H: ${{ vars.BRAIN_OLD_AFTER_H }}
