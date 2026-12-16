@@ -1,8 +1,8 @@
 import asyncio, collections, json, os, sys, tempfile, time
 from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-for k in ("DROP_WORDS", "DROP_WORDS_EXTRA", "CHANNEL_COMMENTS", "TG_COMMENT_CHANNELS"): os.environ.pop(k, None)
-os.environ["TG_DESTINATION"] = "@mychan"
+for k in ("DROP_WORDS", "DROP_WORDS_EXTRA", "CHANNEL_COMMENTS", "TG_COMMENT_CHANNELS", "TG_DESTINATION", "TG_SIGNATURE"): os.environ.pop(k, None)
+os.environ["TG_COMMENT_CHANNELS"] = "@mychan"
 os.environ["CHANNEL_COMMENT_MODE"] = "thread"          # این تست‌ها کامنت در گروه گفتگو را می‌سنجند (حالت channel در test_channel_mode)
 import ai, channel_comments as cc, groups
 from state import State
@@ -60,7 +60,7 @@ async def main():
     assert cc.ChannelComments.refs() == ["@mychan"]
     await g.cc.refresh(force=True)
     assert g.cc.allowed == {CH} and g.cc.linked == {GRP: CH}, (g.cc.allowed, g.cc.linked)
-    os.environ["TG_COMMENT_CHANNELS"] = "-1001, other"; assert cc.ChannelComments.refs() == [-1001, "@other"]; del os.environ["TG_COMMENT_CHANNELS"]
+    os.environ["TG_COMMENT_CHANNELS"] = "-1001, other"; assert cc.ChannelComments.refs() == [-1001, "@other"]; os.environ["TG_COMMENT_CHANNELS"] = "@mychan"
 
     # ---- گروه گفتگوی متصل بدون /enable: کامنت می‌گذارد ولی چیزی ذخیره نمی‌شود و به حافظه‌ی Supabase نیاز ندارد
     NOW[0] += 20; ops.clear(); k = count()
@@ -142,7 +142,7 @@ async def main():
     fail_refs.add("@mychan"); await g3.cc.refresh(force=True); fail_refs.clear()
     assert g3.cc.allowed == {CH, -1008} and g3.cc.linked == {GRP: CH, -1009: -1008} and g3.cc.error.startswith("getChat:TgErr:403")
     assert g3.cc.next_check - NOW[0] == cc.REFRESH_BAD                                    # خطا = زودتر دوباره تلاش می‌کند
-    del os.environ["TG_COMMENT_CHANNELS"]
+    os.environ["TG_COMMENT_CHANNELS"] = "@mychan"
     # ---- شروع با getChat خراب: گروه متصل (بدون /enable) کامنت نمی‌گذارد، گروه /enable شده می‌گذارد
     g2 = groups.Groups(panel, store, clock=lambda: NOW[0]); g2.me, g2.username = 99, "mybot"; g2.enabled, g2.loaded = {ENAB}, NOW[0]
     getchat_fail[0] = True; await g2.cc.refresh(force=True); getchat_fail[0] = False

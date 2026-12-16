@@ -3,7 +3,8 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 os.environ["CHANNEL_COMMENT_MODE"] = "thread"          # این تست‌ها کامنت در گروه گفتگو را می‌سنجند (حالت channel در test_channel_mode)
 import ai, channel_comments, groups
-channel_comments.GAP = 0                                                  # فاصله‌ی ۸ثانیه‌ای بین کامنت‌ها در تست صفر
+channel_comments.GAP = 0; channel_comments.DEFAULT_CHANNEL = ""              # بدون کانال پیش‌فرض: این تست getChat نمی‌خواهد
+#                                                  # فاصله‌ی ۸ثانیه‌ای بین کامنت‌ها در تست صفر
 TAIL = " و بازار واکنش نشان داد و کارشناسان تحلیل کردند"        # پست‌ها باید ≥ MIN_CHARS باشند
 from state import State
 

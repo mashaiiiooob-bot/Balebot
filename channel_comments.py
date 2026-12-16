@@ -9,7 +9,7 @@
 - thread: کامنت واقعیِ تلگرام = ریپلای در «گروه گفتگوی متصل» (در تلگرام کامنت‌ها فقط آنجا نگه‌داری می‌شوند).
 - both: هر دو.
 
-تنظیم: CHANNEL_COMMENTS=off خاموش می‌کند. کانال‌ها: TG_COMMENT_CHANNELS (شناسه یا @نام) وگرنه TG_DESTINATION.
+تنظیم: CHANNEL_COMMENTS=off خاموش می‌کند. کانال‌ها: TG_COMMENT_CHANNELS (آدرس t.me، @نام یا شناسه؛ با ویرگول)، پیش‌فرض @bale_dr.
 گروه گفتگوی متصل را با getChat خودش پیدا می‌کند. /comments (ادمین‌ها، در گروه یا چت خصوصی ربات): وضعیت و علت‌یابی.
 """
 import asyncio
@@ -21,6 +21,7 @@ import re
 import news_filter
 import settings
 
+DEFAULT_CHANNEL = "@bale_dr"   # کانال پیش‌فرض (TG_COMMENT_CHANNELS آن را عوض می‌کند)
 MAX_AGE = 3600           # پست قدیمی‌تر (مثلاً بعد از ری‌استارت) کامنت نمی‌گیرد
 MODES = ("channel", "thread", "both")
 MIN_CHARS = 40           # پست کوتاه‌تر (سلام، لینک تنها، ...) کامنت نمی‌گیرد
@@ -51,6 +52,21 @@ def channel_of(msg):
     return None, "چنل"
 
 
+def norm_ref(x):
+    """آدرس t.me/نام، @نام، نام یا شناسه‌ی عددی ← مقدار قابل‌استفاده برای getChat (لینک دعوت خصوصی قابل‌شناسایی نیست = None)."""
+    x = str(x).strip()
+    if not x:
+        return None
+    if x.lstrip("-").isdigit():
+        return int(x)
+    m = re.match(r"^(?:https?://)?(?:www\.)?(?:t|telegram)\.me/(?:s/)?(\+|joinchat/)?([A-Za-z0-9_]{4,64})(?:/\d+)?/?(?:\?.*)?$", x, re.I)
+    if m:
+        return None if m.group(1) else "@" + m.group(2)
+    if re.search(r"[/.\s]", x):                           # هر آدرس/متن نامعتبر دیگر
+        return None
+    return x if x.startswith("@") else "@" + x
+
+
 def origin_id(msg):
     """شناسه‌ی پست در خودِ چنل (برای نسخه‌ی خودکارفوروارد‌شده در گروه)."""
     return int((msg.get("forward_origin") or {}).get("message_id") or msg.get("forward_from_message_id") or 0) or None
@@ -63,6 +79,7 @@ def spam(text):
 class ChannelComments:
     def __init__(self, groups):
         self.g = groups
+        self.usernames = set()                    # @نام چنل‌های شناسایی‌شده (از getChat)
         self.allowed = None                       # None = نامعلوم؛ set = شناسه‌ی چنل‌های مجاز
         self.linked = {}                          # شناسه‌ی گروه گفتگو -> شناسه‌ی چنل
         self.next_check, self.error = 0.0, ""
@@ -83,13 +100,30 @@ class ChannelComments:
 
     @staticmethod
     def refs():
-        raw = os.environ.get("TG_COMMENT_CHANNELS", "").strip() or os.environ.get("TG_DESTINATION", "").strip()
-        out = []
-        for x in raw.replace(";", ",").split(","):
-            x = x.strip()
-            if x:
-                out.append(int(x) if x.lstrip("-").isdigit() else (x if x.startswith("@") else "@" + x))
-        return out
+        raw = os.environ.get("TG_COMMENT_CHANNELS", "").strip() or DEFAULT_CHANNEL
+        return [r for r in (norm_ref(x) for x in raw.replace(";", ",").replace("\n", ",").split(",")) if r is not None]
+
+    def own_handles(self):
+        """@نام‌های خودِ چنل‌های مجاز (از تنظیمات و از getChat)؛ امضای پست‌های خودمان است نه تبلیغ."""
+        return {r.lstrip("@").lower() for r in self.refs() if isinstance(r, str)} | self.usernames
+
+    def strip_own(self, text):
+        """امضا و @نام خودِ چنل را از متن پست برمی‌دارد: فیلتر اسپم نباید پست‌های خودمان را به‌خاطر امضایشان رد کند
+        (مثلاً bale_dr هم نام کانال ماست هم در فهرست ممنوعه‌ی بازی‌ها)، و مدل هم نباید امضا را «محتوا» ببیند."""
+        for sig in (settings.SIGNATURE, os.environ.get("TG_SIGNATURE", "")):
+            if sig and sig.strip():
+                text = text.replace(sig, "")
+        for h in self.own_handles():
+            text = re.sub(r"@" + re.escape(h) + r"(?![A-Za-z0-9_])", "", text, flags=re.I)
+        text = re.sub(r"(?m)^[^\w\n]*$\n?", "", text)          # خط‌های خالیِ باقی‌مانده / فقط شکلک
+        return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+    def trusted(self, channel, username=""):
+        """آیا این چنل یکی از چنل‌های تنظیم‌شده است؟ (قبل از شناسایی با getChat از روی @نام/شناسه تطبیق می‌دهد)"""
+        if self.allowed is not None:
+            return channel in self.allowed
+        refs = self.refs()
+        return channel in refs or (username or "").lower() in {r.lstrip("@").lower() for r in refs if isinstance(r, str)}
 
     async def refresh(self, force=False):
         """چنل(ها) را با getChat می‌شناسد و گروه گفتگوی متصل هرکدام را پیدا می‌کند."""
@@ -116,6 +150,8 @@ class ChannelComments:
                 self.error = "getChat:invalid"
                 continue
             allowed.add(int(info["id"]))
+            if info.get("username"):
+                self.usernames.add(str(info["username"]).lower())
             if info.get("linked_chat_id"):
                 linked[int(info["linked_chat_id"])] = int(info["id"])
         if allowed:
@@ -145,7 +181,7 @@ class ChannelComments:
         self.done[key] = None
         while len(self.done) > 500:
             self.done.popitem(last=False)
-        text = (text or "").strip()
+        text = self.strip_own((text or "").strip())                      # بدون امضا/@نام خودِ چنل
         if len(text) < MIN_CHARS or text.startswith(PREFIX.strip()) or spam(text):     # پیشوند ربات = کامنت خودش (ضدحلقه)
             return False
         before = tuple(self.recent[target])
@@ -191,8 +227,8 @@ class ChannelComments:
         if not self.on or self.mode == "thread" or not isinstance(res, dict):
             return False
         ch, mid = res.get("chat") or {}, res.get("message_id")
-        if not ch.get("id") or not mid:
-            return False
+        if not ch.get("id") or not mid or not self.trusted(int(ch["id"]), ch.get("username")):
+            return False                                    # چنل دیگری که ربات در آن منتشر می‌کند (TG_DESTINATION متفاوت) کامنت نمی‌گیرد
         return self.dispatch("channel", int(ch["id"]), int(mid), str(ch.get("title") or "چنل")[:60], text)
 
     async def pace(self):
