@@ -3,6 +3,7 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 for k in ("DROP_WORDS", "DROP_WORDS_EXTRA", "CHANNEL_COMMENTS", "TG_COMMENT_CHANNELS"): os.environ.pop(k, None)
 os.environ["TG_DESTINATION"] = "@mychan"
+os.environ["CHANNEL_COMMENT_MODE"] = "thread"          # این تست‌ها کامنت در گروه گفتگو را می‌سنجند (حالت channel در test_channel_mode)
 import ai, channel_comments as cc, groups
 from state import State
 

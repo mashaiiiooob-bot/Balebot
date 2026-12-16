@@ -134,6 +134,7 @@ class TelegramLane:
         self.last_ok = None
         self.counters_by_error = {}
         self.last_failure = None
+        self.on_published = None        # قلاب اختیاری: (نتیجه‌ی API تلگرام، متن/کپشن) بعد از هر ارسال موفق؛ خطایش ارسال را مختل نمی‌کند
 
     @classmethod
     def from_env(cls, state):
@@ -193,9 +194,9 @@ class TelegramLane:
     def _send(self, item):
         try:
             if item["type"] == "text":
-                self.bot.send_text(self.chat, item["text"])
+                item["res"] = self.bot.send_text(self.chat, item["text"])
             else:
-                self.bot.send_media(self.chat, item["path"], item["caption"], item["kind"])
+                item["res"] = self.bot.send_media(self.chat, item["path"], item["caption"], item["kind"])
             return None
         except TgError as exc:
             return exc
@@ -257,6 +258,11 @@ class TelegramLane:
                 self._remember(item["key"], self.clock())
                 self.counters["sent"] += 1
                 self.last_ok, self.last_error = self.clock(), None
+                if self.on_published is not None:
+                    try:
+                        self.on_published(item.get("res"), item.get("text") or item.get("caption") or "")
+                    except Exception:           # noqa: BLE001  نظر ربات هرگز نباید صف انتشار را مختل کند
+                        self.counters["hook_errors"] += 1
             else:
                 item["attempts"] += 1
                 self.counters["failed_attempts"] += 1

@@ -48,7 +48,7 @@ class PanelBot:
         raise TgError(f"Telegram HTTP {r.status_code} on {method}", status=r.status_code, retry_after=ra)
 
     def get_updates(self, offset=0, timeout=25):
-        p = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}
+        p = {"timeout": timeout, "allowed_updates": ["message", "callback_query", "channel_post"]}
         if offset:
             p["offset"] = offset
         return self._post("getUpdates", p, timeout=timeout + 15) or []
@@ -440,6 +440,12 @@ class Panel:
         if not self.is_admin(user):
             self.counters["unauthorized"] += 1
             return
+        if cmd == "/comments":                              # وضعیت کامنت‌گذاری ربات زیر پست‌های چنل
+            if self.groups:
+                await self.groups.cc.refresh(force=True)
+            body = esc(self.groups.cc.status()) if self.groups else "⚠️ کامنت‌گذاری خاموش است: دستیار گروه (SUPABASE_INGEST_URL و SUPABASE_INGEST_KEY) فعال نیست."
+            await self._send(self.bot.send, chat["id"], body)
+            return
         key = {"/start": "m", "/menu": "m", "/help": "m", "/stats": "ch:7", "/top": "top:7:v", "/project": "pj", "/health": "hl"}.get(cmd)
         if key is None:
             await self._send(self.bot.send, chat["id"], "دستور ناشناخته. /start")
@@ -506,6 +512,8 @@ class Panel:
             await self.on_message(update["message"])
         elif "callback_query" in update:
             await self.on_callback(update["callback_query"])
+        elif "channel_post" in update and self.groups:
+            await self.groups.cc.on_channel_post(update["channel_post"])
 
     # ---- حلقه‌ها
     async def run(self):

@@ -1474,6 +1474,8 @@ async def run():
             if panel.groups:
                 panel_tasks.append(asyncio.create_task(panel.groups.run()))
                 log.info("Group assistant enabled")
+                if tg_lane is not None:
+                    tg_lane.on_published = panel.groups.cc.published      # نظر ربات زیر هر پستی که همین حالا منتشر شد
         if settings.PROMO_LOOP == "on":
             promo_task = asyncio.create_task(promo_loop(bale, state, promo_stop, settings.BALE_DESTINATION,
                                                         settings.PROMO_TEXT, settings.PROMO_INTERVAL, settings.PROMO_VISIBLE))
