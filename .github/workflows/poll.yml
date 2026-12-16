@@ -141,6 +141,19 @@ jobs:
           NVIDIA_MODELS_MAX: ${{ vars.NVIDIA_MODELS_MAX }}
           NVIDIA_MULTI: ${{ vars.NVIDIA_MULTI }}
           AI_LIMIT_NVIDIA: ${{ vars.AI_LIMIT_NVIDIA }}
+          AI_LIMIT_MISTRAL: ${{ vars.AI_LIMIT_MISTRAL }}
+          AI_LIMIT_CEREBRAS: ${{ vars.AI_LIMIT_CEREBRAS }}
+          AI_LIMIT_DEEPSEEK: ${{ vars.AI_LIMIT_DEEPSEEK }}
+          AI_LIMIT_OPENROUTER: ${{ vars.AI_LIMIT_OPENROUTER }}
+          AI_RPM_GEMINI: ${{ vars.AI_RPM_GEMINI }}
+          AI_RPM_GROQ: ${{ vars.AI_RPM_GROQ }}
+          AI_RPM_MISTRAL: ${{ vars.AI_RPM_MISTRAL }}
+          AI_RPM_CEREBRAS: ${{ vars.AI_RPM_CEREBRAS }}
+          AI_RPM_DEEPSEEK: ${{ vars.AI_RPM_DEEPSEEK }}
+          AI_RPM_OPENROUTER: ${{ vars.AI_RPM_OPENROUTER }}
+          AI_RPM_CLOUDFLARE: ${{ vars.AI_RPM_CLOUDFLARE }}
+          AI_BALANCE: ${{ vars.AI_BALANCE || 'on' }}
+          AI_BALANCE_AT: ${{ vars.AI_BALANCE_AT }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}

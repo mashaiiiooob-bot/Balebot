@@ -68,6 +68,9 @@ def _reserve(p, state):
     budget = getattr(p, "budget", None)
     if budget is not None and not budget.ok():
         return "سقف دقیقه‌ای NVIDIA پر است"
+    cap = getattr(p, "rpm_cap", None)
+    if cap and p.used() >= cap:                       # AI_RPM_<NAME>: دستیار گروه هم از همان پنجره‌ی مشترکِ فیلتر خبر مصرف می‌کند
+        return "سقف دقیقه‌ای این سرویس پر است"
     rec = state.data.setdefault("ai", {})
     if rec.get("day") == time.strftime("%Y-%m-%d", time.gmtime()):
         if rec.get(p.name, 0) >= p.limit:
@@ -76,6 +79,8 @@ def _reserve(p, state):
         state.dirty = True
     if budget is not None:
         budget.stamp()
+    if hasattr(p, "_note_call"):
+        p._note_call()
     return None
 
 
@@ -93,6 +98,12 @@ def _call(p, question, timeout=TIMEOUT):
         if "gpt-oss" in (p.model or ""):
             body["reasoning_effort"] = "low"
         status, data = ai._post(f"{p.base}/chat/completions", body, {"Authorization": f"Bearer {p.key}"}, timeout=timeout)
+    if status == 429 and hasattr(p, "_block_after_429"):      # سرویس سقف را اعلام کرد: قفلِ کوتاه برای همه‌ی مسیرها (خبر، گروه، /ask)؛ قبلاً فقط خطا برمی‌گشت
+        try:
+            p._note(data)
+            p._block_after_429()
+        except Exception:                                     # noqa: BLE001
+            pass
     if status != 200:
         return False, f"خطای API ({'شبکه/مهلت' if not status else 'HTTP %d' % status})"
     try:

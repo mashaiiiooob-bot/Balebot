@@ -194,6 +194,18 @@ def _dur(text):
     return sum(float(n) * mult[u] for n, u in toks)
 
 
+_WIN_LOCK = threading.Lock()
+
+
+def _rpm_cap(name):
+    """سقف درخواست در دقیقه‌ی هر سرویس از متغیر AI_RPM_<NAME> (مثلاً AI_RPM_GEMINI=600)؛ نامعتبر/نبود = None (رفتار قدیمی: فاصله‌ی ثابت)."""
+    try:
+        v = int(os.environ.get(f"AI_RPM_{name.upper()}", "") or 0)
+    except ValueError:
+        return None
+    return v if v > 0 else None
+
+
 class Provider:
     name = "base"
     _strikes = 0                # پیش‌فرض‌های سطح کلاس: زیرکلاس/ساختگی‌ای که __init__ را صدا نزند هم در مسیر ۴۲۹ نمی‌ترکد
@@ -207,6 +219,7 @@ class Provider:
         self.model = None
         self.probe = "not_run"
         self.ok = False
+        self.rpm_cap = None if getattr(self, "family", None) == "nvidia" else _rpm_cap(self.name)   # NVIDIA سقف مشترک خودش را دارد (NVIDIA_RPM)
         self._last = 0.0
         self._blocked_until = 0.0
         self._retry_hint = None      # آخرین «چقدر صبر کن»ِ اعلام‌شده‌ی خود سرویس (ثانیه)
@@ -264,8 +277,38 @@ class Provider:
         self.ok = status == 200 and out is not None
         self.probe = "ok" if self.ok else (f"http_{status}" if status != 200 else "bad_json")
 
+    def _window(self):
+        w = self.__dict__.get("_calls")
+        if w is None:
+            w = self.__dict__.setdefault("_calls", deque())
+        return w
+
+    def used(self):
+        """تعداد درخواست‌های ۶۰ ثانیه‌ی اخیر این سرویس (خبر + دستیار گروه)؛ مبنای AI_RPM_* و موازنه‌ی بار."""
+        with _WIN_LOCK:
+            w, now = self._window(), time.monotonic()
+            while w and now - w[0] >= 60.0:
+                w.popleft()
+            return len(w)
+
+    def _note_call(self):
+        """فقط ثبت در پنجره‌ی ۶۰ ثانیه‌ای (بدون دست‌زدن به فاصله‌ی قدیمی)."""
+        with _WIN_LOCK:
+            self._window().append(time.monotonic())
+
+    def _stamp(self):
+        self._note_call()
+        self._last = time.monotonic()
+
     def ready(self, state):
-        if not self.ok or time.monotonic() < self._blocked_until or time.monotonic() - self._last < self.min_interval:
+        now = time.monotonic()
+        if not self.ok or now < self._blocked_until:
+            return False
+        cap = getattr(self, "rpm_cap", None)
+        if cap:                                   # AI_RPM_<NAME> تنظیم شده: پنجره‌ی لغزان (انفجارِ کوتاه مجاز، سقف دقیقه رعایت)
+            if self.used() >= cap:
+                return False
+        elif now - self._last < self.min_interval:   # رفتار قدیمی: فاصله‌ی ثابت بین دو درخواست
             return False
         rec = state.data.setdefault("ai", {})
         day = time.strftime("%Y-%m-%d", time.gmtime())
@@ -277,7 +320,7 @@ class Provider:
     def judge(self, new_text, old_texts, state):
         state.data["ai"][self.name] += 1
         state.dirty = True
-        self._last = time.monotonic()
+        self._stamp()
         body = PROMPT + "".join(f"OLD {i}: {_cut(_sanitize(t))}\n" for i, t in enumerate(old_texts, 1)) + f"NEW: {_cut(_sanitize(new_text))}"
         status, out = self._run(body)
         if status == 429:
@@ -289,7 +332,7 @@ class Provider:
         """تحلیل کامل در یک بار خواندن (متن کامل + نزدیک‌ترین خبرهای قبلی). خروجی: دیکشنری معتبر یا None."""
         state.data["ai"][self.name] += 1
         state.dirty = True
-        self._last = time.monotonic()
+        self._stamp()
         prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])).replace("Tasks:\n", _topic_rules() + "Tasks:\n", 1) + "".join(f"OLD {i}: {_cut(_sanitize(t), 700)}\n" for i, t in enumerate(olds, 1))
                   + (f"\n{hints[:900]}\n" if hints else "") + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
         old_max, self.max_out = self.max_out, 360
@@ -305,7 +348,7 @@ class Provider:
         """(banned, ad) یا None. فقط برای «رد کردن» استفاده می‌شود."""
         state.data["ai"][self.name] += 1
         state.dirty = True
-        self._last = time.monotonic()
+        self._stamp()
         status, out = self._run(GATE_PROMPT.format(terms=" | ".join(terms)).replace("Also flag advertisements", _topic_rules() + "Also flag advertisements", 1) + _cut(_sanitize(text), 900))
         if status == 429:
             self._block_after_429()
@@ -624,11 +667,33 @@ class AI:
             out.append(p)
         self.providers = out
 
+    @staticmethod
+    def _load(p):
+        """نسبت مصرف ۶۰ ثانیه‌ی اخیر به سقف دقیقه‌ای سرویس (۰ تا ۱+)؛ سقف نامعلوم = ۰."""
+        try:
+            b = getattr(p, "budget", None)
+            cap = getattr(p, "rpm_cap", None) or (b.rpm if b is not None else None) or (60.0 / p.min_interval if getattr(p, "min_interval", 0) > 0 else None)
+            return (p.used() / cap) if cap else 0.0
+        except Exception:                                   # noqa: BLE001
+            return 0.0
+
+    def _balanced(self, order):
+        """AI_BALANCE=on: سرویسی که از AI_BALANCE_AT (پیش‌فرض ۶۰٪) سقف دقیقه‌اش را مصرف کرده ته صف می‌رود؛ بقیه به همان ترتیب اولویت می‌مانند.
+        نتیجه: بار بین سرویس‌ها پخش می‌شود و هیچ‌کدام تا ۴۲۹ کوبیده نمی‌شود."""
+        if os.environ.get("AI_BALANCE", "").strip().lower() not in ("on", "1", "true", "yes"):
+            return order
+        try:
+            at = float(os.environ.get("AI_BALANCE_AT", "") or 0.6)
+        except ValueError:
+            at = 0.6
+        loads = {id(p): self._load(p) for p in order}
+        return [p for p in order if loads[id(p)] < at] + [p for p in order if loads[id(p)] >= at]
+
     def _order(self):
-        """ترتیبِ امتحانِ سرویس‌ها؛ مدل‌های NVIDIA به‌نوبت می‌چرخند (هر فراخوانی یک جابه‌جایی)، بقیه سر جایشان."""
+        """ترتیبِ امتحانِ سرویس‌ها؛ مدل‌های NVIDIA به‌نوبت می‌چرخند (هر فراخوانی یک جابه‌جایی)، بقیه سر جایشان؛ سپس (اختیاری) موازنه‌ی بار."""
         group = [i for i, p in enumerate(self.providers) if getattr(p, "family", None) == "nvidia"]
         if len(group) < 2:
-            return list(self.providers)
+            return self._balanced(list(self.providers))
         k = self._rr % len(group)
         self._rr += 1
         members = [self.providers[i] for i in group]
@@ -636,7 +701,7 @@ class AI:
         out = list(self.providers)
         for i, p in zip(group, members):
             out[i] = p
-        return out
+        return self._balanced(out)
 
     def init(self, retries=3, wait=4):
         """خطای موقتی (۵۰۳، ۴۲۹، شبکه) در شروع نباید سرویس را برای کل اجرا حذف کند: چند بار دوباره تلاش."""
