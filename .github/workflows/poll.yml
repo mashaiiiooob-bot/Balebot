@@ -116,6 +116,10 @@ jobs:
           TG_MAX_AGE_HOURS: ${{ vars.TG_MAX_AGE_HOURS }}
           TG_ADMIN_IDS: ${{ secrets.TG_ADMIN_IDS }}
           TG_STATS_CHANNEL: ${{ vars.TG_STATS_CHANNEL }}
+          CHANNEL_COMMENTS: ${{ vars.CHANNEL_COMMENTS }}
+          CHANNEL_COMMENT_MODE: ${{ vars.CHANNEL_COMMENT_MODE }}
+          TG_COMMENT_CHANNELS: ${{ vars.TG_COMMENT_CHANNELS }}
+          GROUPS_MODEL_ORDER: ${{ vars.GROUPS_MODEL_ORDER }}
           SUPABASE_INGEST_URL: ${{ secrets.SUPABASE_INGEST_URL }}
           SUPABASE_INGEST_KEY: ${{ secrets.SUPABASE_INGEST_KEY }}
           EMBED_PREFER: ${{ vars.EMBED_PREFER }}
