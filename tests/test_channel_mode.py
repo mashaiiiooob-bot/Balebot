@@ -54,9 +54,10 @@ async def main():
                             "text": text, "message_id": mid, "date": int(NOW[0])})
         await settle()
 
-    # ---- مقدار پیش‌فرض و مقدار نامعتبر = channel
-    assert g.cc.mode == "channel"
-    os.environ["CHANNEL_COMMENT_MODE"] = "nonsense"; assert g.cc.mode == "channel"; del os.environ["CHANNEL_COMMENT_MODE"]
+    # ---- مقدار پیش‌فرض و مقدار نامعتبر = thread؛ بقیه‌ی این تست حالت channel را می‌سنجد
+    assert g.cc.mode == "thread"
+    os.environ["CHANNEL_COMMENT_MODE"] = "nonsense"; assert g.cc.mode == "thread"
+    os.environ["CHANNEL_COMMENT_MODE"] = "channel"; assert g.cc.mode == "channel"
     await g.cc.refresh(force=True)
 
     # ---- ۱) پستی که خودِ ربات همین حالا منتشر کرد: کامنت داخل چنل، ریپلای روی همان پست، بدون گروه و بدون حافظه‌ی Supabase
@@ -119,7 +120,7 @@ async def main():
     assert g.cc.published(res(180), "در حالت هر دو اول داخل چنل" + TAIL) is True; await settle()
     await forward("در حالت هر دو اول داخل چنل" + TAIL, origin=180)
     chats = [p["chat_id"] for p in posts[n:]]; assert sorted(chats) == sorted([CH, GRP]), chats          # یک‌بار در چنل، یک‌بار در گروه، بدون تکرار
-    del os.environ["CHANNEL_COMMENT_MODE"]
+    os.environ["CHANNEL_COMMENT_MODE"] = "channel"
 
     # ---- کانال پیش‌فرض و آدرس‌های t.me
     saved = os.environ.pop("TG_COMMENT_CHANNELS")

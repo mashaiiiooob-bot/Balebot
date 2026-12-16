@@ -117,7 +117,7 @@ jobs:
           TG_ADMIN_IDS: ${{ secrets.TG_ADMIN_IDS }}
           TG_STATS_CHANNEL: ${{ vars.TG_STATS_CHANNEL }}
           CHANNEL_COMMENTS: ${{ vars.CHANNEL_COMMENTS }}
-          CHANNEL_COMMENT_MODE: ${{ vars.CHANNEL_COMMENT_MODE }}
+          CHANNEL_COMMENT_MODE: ${{ vars.CHANNEL_COMMENT_MODE || 'thread' }}
           TG_COMMENT_CHANNELS: ${{ vars.TG_COMMENT_CHANNELS }}
           GROUPS_MODEL_ORDER: ${{ vars.GROUPS_MODEL_ORDER }}
           SUPABASE_INGEST_URL: ${{ secrets.SUPABASE_INGEST_URL }}
