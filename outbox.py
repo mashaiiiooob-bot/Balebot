@@ -23,6 +23,8 @@ import re
 import subprocess
 import time
 
+import requests
+
 import dedupe
 
 log = logging.getLogger("outbox")
@@ -73,6 +75,9 @@ class NullLedger:
     def done(self, key): pass
     def release(self, key): pass
     def classify_failure(self, exc): return "retry"
+    async def aclaim(self, key, ref=""): return True
+    async def adone(self, key): pass
+    async def arelease(self, key): pass
     async def flush(self): return True
     def stats(self): return {"enabled": False}
 
@@ -137,6 +142,15 @@ class Ledger:
             self.c["released"] += 1
             self.state.dirty = True
 
+    async def aclaim(self, key, ref=""):
+        return self.claim(key, ref)
+
+    async def adone(self, key):
+        self.done(key)
+
+    async def arelease(self, key):
+        self.release(key)
+
     def classify_failure(self, exc):
         """'retry' = امن است دوباره تلاش شود؛ 'unconfirmed' = ممکن است رسیده باشد."""
         delivered = getattr(exc, "delivered", False)       # خطاهای غیر-بله (دانلود/تبدیل مدیا) پیش از هر ارسالی رخ می‌دهند
@@ -189,6 +203,102 @@ class Ledger:
         return {"enabled": True, "policy": self.policy, "durable": self.durable, "size": len(self.d), **self.c}
 
 
+class RemoteLedger(Ledger):
+    """دفتر مشترک روی Supabase (supabase/ledger.sql + Edge Function balebot-ledger).
+
+    ادعا یک INSERT ... ON CONFLICT اتمیک در Postgres است: همه‌ی ران‌ها (حتی هم‌پوشان) روی یک «حقیقت» توافق می‌کنند و
+    پایداری فوری است؛ پس دیگر لازم نیست پیش از هر پیام روی گیت push شود (چند ثانیه → چند ده میلی‌ثانیه).
+    Supabase در دسترس نبود → تنزل ملایم به رفتار Ledger محلی (ادعای محلی + push گیت)؛ ارسال هرگز متوقف نمی‌شود.
+    هر ادعای محلی هم‌چنان آینه می‌شود، پس state گیت (و دروازه‌ی زودهنگام poll.py) همیشه خبر دارد.
+    """
+
+    def __init__(self, state, url, key, session=None, sending_ttl=None, timeout=(3, 6), **kw):
+        super().__init__(state, **kw)
+        self.url, self.key = url, key
+        self.session = session or requests.Session()
+        self.sending_ttl = int(sending_ttl or float(os.environ.get("LEDGER_SENDING_TTL_MIN", "30") or 30) * 60)
+        self.timeout = timeout
+        self._refs = {}                 # key → ref ادعای راه‌دورِ همین ران (برای done/release)
+        self._remote_ok = False         # آخرین ادعا روی سرور تأیید شد → flush نیازی به push گیت ندارد
+        self._rfail, self._rskip_until = 0, 0.0
+        self.c.update({"remote_claimed": 0, "remote_taken": 0, "remote_down": 0, "remote_done_fail": 0, "remote_release_fail": 0})
+
+    def _call(self, op, key, ref, force=False, **extra):
+        """True/False = جواب سرور؛ None = در دسترس نبود/نامعتبر (هیچ‌وقت exception نمی‌دهد)."""
+        if not force and time.monotonic() < self._rskip_until:
+            return None
+        try:
+            r = self.session.post(self.url, json={"op": op, "key": key, "ref": ref, **extra},
+                                  headers={"x-ingest-key": self.key}, timeout=self.timeout)
+            if r.status_code >= 400:
+                raise RuntimeError(f"http {r.status_code}")
+            data = r.json().get("data")
+            if not isinstance(data, bool):
+                raise RuntimeError("bad payload")
+        except Exception as exc:                    # noqa: BLE001  (متن خطای requests شامل URL است؛ فقط نوع)
+            self._rfail += 1
+            if self._rfail >= 3:                    # مدار-شکن: سرور خراب/کلید غلط؛ ۲ دقیقه تلاش نکن
+                self._rskip_until = time.monotonic() + 120
+                log.warning("Ledger remote failing (%s); local-only for 2 min", type(exc).__name__)
+            return None
+        self._rfail = 0
+        return data
+
+    async def aclaim(self, key, ref=""):
+        if not key:
+            return True
+        ref = str(ref)[:40]
+        if self.known(key):                         # مسیر سریعِ محلی (آینه‌ی ادعاهای قبلی)
+            self.c["hit"] += 1
+            return False
+        res = await asyncio.to_thread(self._call, "claim", key, ref, sent_ttl=self.ttl, sending_ttl=self.sending_ttl)
+        if res is False:                            # کس دیگری (ران دیگر/تلاش قبلی) صاحب این محتواست
+            self.c["remote_taken"] += 1
+            self.d[key] = {"t": int(self.clock()), "s": "sent", "r": ref}   # کش محلی: دفعه‌ی بعد بدون شبکه رد می‌شود
+            self.state.dirty = True
+            self._remote_ok = False
+            return False
+        self._refs[key] = ref                       # True یا None(نامشخص): احتمالاً ردیف با ref ما وجود دارد؛ done/release امن‌اند
+        self._remote_ok = res is True
+        self.c["remote_claimed" if res is True else "remote_down"] += 1
+        return super().claim(key, ref)              # آینه‌ی محلی (و ادعای اصلی در حالت تنزل)
+
+    async def flush(self):
+        if self._remote_ok:                         # پایداری را سرور تضمین کرده؛ push گیت لازم نیست
+            self._remote_ok = False
+            self.state.save()
+            return True
+        return await super().flush()
+
+    async def adone(self, key):
+        self.done(key)
+        ref = self._refs.pop(key, None)
+        if ref is not None and not await asyncio.to_thread(self._call, "done", key, ref) is True:
+            self.c["remote_done_fail"] += 1         # فقط حسابداری؛ ردیف sending هم همان‌قدر مانع تکرار است (و محلی sent است)
+
+    async def arelease(self, key):
+        self.release(key)
+        ref = self._refs.pop(key, None)
+        if ref is None:
+            return
+        for _ in range(3):                          # باید قطعی شود وگرنه پیام تا انقضای sending (۳۰ دقیقه) قفل می‌ماند
+            if await asyncio.to_thread(self._call, "release", key, ref, True) is not None:
+                return
+            await asyncio.sleep(0.5)
+        self.c["remote_release_fail"] += 1
+        log.warning("Ledger remote release failed; row self-heals after %d s", self.sending_ttl)
+
+    def stats(self):
+        return {**super().stats(), "remote": True, "remote_skip": time.monotonic() < self._rskip_until}
+
+
+def from_env(state):
+    """LEDGER_URL + LEDGER_KEY تنظیم باشد → دفتر مشترک روی Supabase؛ وگرنه دفتر محلی (گیت)."""
+    url = os.environ.get("LEDGER_URL", "").strip()
+    key = os.environ.get("LEDGER_KEY", "").strip()
+    return RemoteLedger(state, url, key) if url and key else Ledger(state)
+
+
 async def send_once(ledger, key, ref, do_send):
     """ارسالِ حداکثر-یک‌باره.
     - محتوا قبلاً رفته/ادعا شده → AlreadyDelivered
@@ -196,7 +306,7 @@ async def send_once(ledger, key, ref, do_send):
     - خطای قطعی (نرسیده) → ادعا آزاد و همان خطا برای منطق تلاش مجدد قدیمی
     - خطای نامشخص (سیاست skip) → ادعا می‌ماند و Unconfirmed
     """
-    if not ledger.claim(key, ref):
+    if not await ledger.aclaim(key, ref):
         raise AlreadyDelivered(ref)
     await ledger.flush()
     try:
@@ -207,6 +317,6 @@ async def send_once(ledger, key, ref, do_send):
         if ledger.classify_failure(exc) == "unconfirmed":
             ledger.c["unconfirmed"] += 1
             raise Unconfirmed(str(exc)) from exc
-        ledger.release(key)
+        await ledger.arelease(key)
         raise
-    ledger.done(key)
+    await ledger.adone(key)

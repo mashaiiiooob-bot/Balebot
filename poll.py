@@ -1395,8 +1395,8 @@ async def run():
     bale = BaleClient(os.environ["BALE_BOT_TOKEN"].strip())
     state = State(settings.STATE_FILE)
     global LEDGER
-    LEDGER = outbox.Ledger(state)
-    log.info("Delivery ledger on (policy=%s, durable=%s, entries=%d)", LEDGER.policy, LEDGER.durable, len(LEDGER.d))
+    LEDGER = outbox.from_env(state)
+    log.info("Delivery ledger on (%s, policy=%s, durable=%s, entries=%d)", "shared" if getattr(LEDGER, "url", None) else "git-only", LEDGER.policy, LEDGER.durable, len(LEDGER.d))
     tg_lane = TelegramLane.from_env(state)       # مسیر دوم: ربات تلگرام → کانال تلگرام (اگر تنظیم شده باشد)
     tg_task = None
     if tg_lane:

@@ -148,6 +148,9 @@ jobs:
           LEDGER_AMBIGUOUS: ${{ vars.LEDGER_AMBIGUOUS }}
           LEDGER_TTL_H: ${{ vars.LEDGER_TTL_H }}
           LEDGER_DURABLE: ${{ vars.LEDGER_DURABLE }}
+          LEDGER_URL: ${{ secrets.LEDGER_URL }}
+          LEDGER_KEY: ${{ secrets.LEDGER_KEY }}
+          LEDGER_SENDING_TTL_MIN: ${{ vars.LEDGER_SENDING_TTL_MIN }}
           SIGNATURE: ${{ vars.SIGNATURE }}
           LOOP_SECONDS: ${{ vars.LOOP_SECONDS }}
           POLL_INTERVAL: ${{ vars.POLL_INTERVAL }}
