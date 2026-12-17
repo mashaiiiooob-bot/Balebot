@@ -38,6 +38,7 @@ from telegram_out import FanoutBale, TelegramLane
 import tg_panel
 import groups
 import api_keys
+import keypool
 import supa_sink
 import tail_learn
 import council
@@ -1444,7 +1445,8 @@ async def run():
             wake.set()
 
         global AIC
-        AIC = ai_mod.AI(keys=api_keys.load(state))        # کلیدهای افزوده از پنل (/api) بر Secret اولویت دارند
+        keypool.bind(state)                               # سابقه‌ی سهمیه‌ی کلیدها پیش از آزمون اولیه
+        AIC = ai_mod.AI(keys=api_keys.load(state))        # کلیدهای پنل (/api) اول مصرف می‌شوند، بعد متغیرهای محیطی
         await asyncio.to_thread(AIC.init)
         BASE_STATUS["ai"] = AIC.info()
         apply_reset(state)

@@ -1,15 +1,17 @@
 """کلید API سرویس‌های هوش مصنوعی را از پنل مدیریت اضافه/حذف می‌کند (دستور /api، فقط TG_ADMIN_IDS).
 
 - کلید با secret_box رمز می‌شود و در state.data["api_keys"] می‌ماند؛ بیرون از HMAC (مثل groups_model).
-- کلیدِ اضافه‌شده از ربات بر Secret/متغیر محیطیِ همان سرویس اولویت دارد؛ حذفش به Secret برمی‌گردد.
+- برای هر سرویس هر تعداد کلید می‌شود افزود؛ کلیدهای ربات اول و سپس کلیدهای Secret/متغیر محیطی، به‌ترتیب تا اتمام سهمیه (keypool).
 - فقط «چهار نویسه‌ی آخر» برای نمایش نگه داشته می‌شود. کلید هرگز لاگ یا در پیام نمایش داده نمی‌شود.
 - کلید پیش از ذخیره زنده آزموده می‌شود؛ کلید ناسالم ذخیره نمی‌شود.
-- فقط مسیرهای ai.AI (فیلتر خبر، دستیار گروه، /ask) این کلید را می‌بینند؛ semantic.py کلیدهای خودش را از env می‌خواند.
+- فیلتر خبر، دستیار گروه، /ask و Embedding (semantic.py) همه همین کلیدها را می‌بینند.
 """
 import html
 import re
+import time
 
 import ai
+import keypool
 import secret_box
 
 KEY = "api_keys"
@@ -19,8 +21,10 @@ CLASSES = {cls.__name__.lower(): cls for cls, _ in ai.ORDER}
 VALID = re.compile(r"^[\x21-\x7e]{8,400}$")            # نویسه‌ی قابل‌چاپِ ASCII بدون فاصله
 USAGE = ("فرمت:\n"
          "<code>/api</code> ← وضعیت کلیدها\n"
-         "<code>/api add groq کلید</code> ← افزودن یا جایگزینی\n"
-         "<code>/api del groq</code> ← حذف (برگشت به Secret)\n"
+         "<code>/api add groq کلید</code> ← افزودن (کلیدهای قبلی می‌مانند)\n"
+         "<code>/api del groq</code> ← حذف همه‌ی کلیدهای رباتِ این سرویس\n"
+         "<code>/api del groq 1a2b</code> ← حذف فقط کلیدی که به 1a2b ختم می‌شود\n"
+         "کلید Cloudflare حساب دیگر: <code>account_id:token</code>\n"
          "سرویس‌ها: " + "، ".join(PROVIDERS) + "\n"
          "پیام حاوی کلید بلافاصله پاک می‌شود.")
 
@@ -42,7 +46,8 @@ def parse(text):
         return "add", name, key, ""
     if sub in ("del", "rm", "remove") and len(parts) >= 3:
         name = parts[2].lower()
-        return ("del", name, "", "") if name in PROVIDERS else ("error", name, "", "provider")
+        tail = parts[3][-4:] if len(parts) > 3 else ""
+        return ("del", name, tail, "") if name in PROVIDERS else ("error", name, "", "provider")
     return "error", "", "", "syntax"
 
 
@@ -55,69 +60,110 @@ def can_store():
     return secret_box.available()
 
 
+def boxes(state, env):
+    """رکوردهای رمزشده‌ی یک سرویس (قالب قدیمیِ تک‌کلیدی هم خوانده می‌شود)."""
+    rec = stored(state).get(env)
+    if not isinstance(rec, dict):
+        return []
+    items = rec.get("keys") if "keys" in rec else [rec]
+    return [b for b in items if isinstance(b, dict)] if isinstance(items, list) else []
+
+
+def _open(box, env):
+    try:
+        return secret_box.open_(box, env)
+    except secret_box.SecretError:
+        return None
+
+
 def put(state, name, key):
     env = PROVIDERS[name]
     box = secret_box.seal(key, env)
     box["tail"] = key[-4:]
-    state.data.setdefault(KEY, {})[env] = box
+    keep = [b for b in boxes(state, env) if _open(b, env) != key]
+    state.data.setdefault(KEY, {})[env] = {"keys": keep + [box]}
     state.dirty = True
+    load(state)
 
 
-def drop(state, name):
-    had = stored(state).pop(PROVIDERS[name], None) is not None
-    if had:
-        state.dirty = True
-    return had
+def drop(state, name, tail=""):
+    """حذف همه‌ی کلیدهای ربات (یا فقط کلیدهای با این چهار نویسه‌ی آخر)؛ خروجی: شمار حذف‌شده."""
+    env = PROVIDERS[name]
+    have = boxes(state, env)
+    keep = [b for b in have if tail and b.get("tail") != tail]
+    if len(keep) == len(have):
+        return 0
+    if keep:
+        state.data[KEY][env] = {"keys": keep}
+    else:
+        stored(state).pop(env, None)
+    state.dirty = True
+    load(state)
+    return len(have) - len(keep)
 
 
 def load(state):
-    """{ENV: کلیدِ خام} برای ai.AI(keys=...)؛ رکورد ناخوانا (راز عوض شده/دستکاری) نادیده گرفته می‌شود."""
+    """{ENV: [کلیدهای خام]} برای ai.AI(keys=...)؛ رکورد ناخوانا (راز عوض شده/دستکاری) نادیده گرفته می‌شود."""
     out = {}
-    for env, box in stored(state).items():
+    for env in stored(state):
         if env not in PROVIDERS.values():
             continue
-        try:
-            out[env] = secret_box.open_(box, env)
-        except secret_box.SecretError:
-            continue
+        found = [k for k in (_open(b, env) for b in boxes(state, env)) if k]
+        if found:
+            out[env] = found
+    keypool.EXTRA.clear()
+    keypool.EXTRA.update(out)
     return out
 
 
-def apply(live, name, key):
-    """(مسدودکننده/شبکه؛ در نخ جدا صدا شود) سرویس را با key (یا فقط با env اگر key=None) دوباره می‌سازد و آزمون می‌کند.
-    خروجی: (ok، شمار سرویس‌های سالم، علت). تنها در صورت ok، `live` (ai.AI فعال) عوض می‌شود."""
+def apply(live, name, key, state=None):
+    """(مسدودکننده/شبکه؛ در نخ جدا صدا شود) کلید تازه را تنها آزمون می‌کند و سپس سرویس را با «همه‌ی» کلیدها دوباره می‌سازد.
+    key=None: فقط بازسازی (بعد از حذف). خروجی: (ok، شمار سرویس‌های سالم، علت). تنها در صورت موفقیت، `live` عوض می‌شود."""
     env = PROVIDERS[name]
-    tmp = ai.AI(keys={env: key} if key else None, only=[env])
-    if tmp.providers:
-        tmp.init(retries=2, wait=2)
-    if key and not tmp.providers:
-        reason = tmp.failed[0].probe if tmp.failed else "no_provider"
-        return False, 0, reason
+    if key:
+        test = ai.AI(keys={env: key}, only=[env], env=False, persist=False)
+        if test.providers:
+            test.init(retries=2, wait=2)
+        if not test.providers:
+            return False, 0, test.failed[0].probe if test.failed else "no_provider"
+    bot = load(state).get(env, []) if state is not None else []
+    full = ai.AI(keys={env: bot + ([key] if key else [])}, only=[env])
+    if full.providers:
+        full.init(retries=2, wait=2)
     if live is not None:
-        live.adopt(tmp, CLASSES[name])
-    return True, len(tmp.providers), ""
+        live.adopt(full, CLASSES[name])
+    return True, len(full.providers), ""
+
+
+def _describe(pool, scope, key):
+    why, until = pool.status(scope, key)
+    if why == "ok":
+        return "آماده"
+    when = time.strftime("%H:%M UTC", time.gmtime(until))
+    return f"{'رد شده' if why == 'dead' else 'سهمیه تمام'} تا {when}"
 
 
 def status(state, live):
     """HTML: هر سرویس، منبع کلید (ربات/Secret/ندارد) و سالم‌بودنش. کلید کامل هرگز نمایش داده نمی‌شود."""
-    st = stored(state)
-    import os
+    keypool.bind(state)
     active = {}
     for p in (list(getattr(live, "providers", []) or [])):
         fam = type(p).__name__.lower()
         active.setdefault(fam, p)
     lines = ["<b>🔑 کلیدهای API</b>", ""]
     for name, env in PROVIDERS.items():
-        box = st.get(env)
-        if isinstance(box, dict) and box.get("tail"):
-            src = f"ربات (…{html.escape(str(box['tail'])[-4:])})"
-        elif os.environ.get(env, "").strip():
-            src = "Secret/متغیر"
-        else:
-            src = "ندارد"
+        keys = []                                             # (منبع، چهار نویسه، کلید خام یا None)
+        for box in boxes(state, env):
+            keys.append(("ربات", str(box.get("tail", ""))[-4:], _open(box, env)))
+        known = {k for _, _, k in keys}
+        keys += [("Secret/متغیر", k[-4:], k) for k in keypool.env_keys(env) if k not in known]
         p = active.get(name)
-        run = f"✅ <code>{html.escape(p.model or '')}</code>" if p else ("❌ غیرفعال" if src != "ندارد" else "—")
-        lines.append(f"• <b>{name}</b>: {src} — {run}")
+        run = f"✅ <code>{html.escape(p.model or '')}</code>" if p else ("❌ غیرفعال" if keys else "—")
+        lines.append(f"• <b>{name}</b>: {f'{len(keys)} کلید' if keys else 'ندارد'} — {run}")
+        pool = getattr(p, "pool", None) or keypool.KeyPool([k for _, _, k in keys if k])
+        for i, (src, tail, raw) in enumerate(keys, 1):
+            note = _describe(pool, name, raw) if raw else "ناخوانا (راز عوض شده)"
+            lines.append(f"    {i}) {src} (…{html.escape(tail)}) — {note}")
     if not can_store():
         lines += ["", "⚠️ رازِ رمزنگاری در دسترس نیست (TG_API_HASH یا API_KEYS_SECRET)؛ افزودن کلید غیرفعال است."]
     lines += ["", USAGE]

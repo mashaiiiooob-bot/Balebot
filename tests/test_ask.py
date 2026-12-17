@@ -65,7 +65,7 @@ st = mkstate(); day = time.strftime("%Y-%m-%d", time.gmtime())
 st.data["ai"] = {"day": day, "groq": 0}
 q = providers()[1]
 go("/ask groq q", [q], st); assert st.data["ai"]["groq"] == 1 and q.calls == 0 and q._last == 0
-st.data["ai"]["groq"] = q.limit; calls.clear(); go("/ask groq q", [q], st); assert not calls
+q.pool.block("groq", q.key, "quota", __import__("time").time() + 3600); calls.clear(); go("/ask groq q", [q], st); assert not calls
 q._blocked_until = time.monotonic() + 99; st.data["ai"]["groq"] = 0; go("/ask groq q", [q], st); assert not calls
 
 # long answer split

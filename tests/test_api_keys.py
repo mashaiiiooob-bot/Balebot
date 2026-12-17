@@ -49,12 +49,12 @@ api_keys.put(st, "groq", KEY); st.save()
 raw = open(path, encoding="utf-8").read()
 assert KEY not in raw and KEY[:12] not in raw and "1234567890" not in raw and '"tail": "7890"' in raw       # فقط چهار نویسه‌ی آخر
 st2 = State(path)
-assert api_keys.load(st2) == {"GROQ_API_KEY": KEY}
-st2.data["api_keys"]["GROQ_API_KEY"]["c"] = "00" * 5; assert api_keys.load(st2) == {}                         # دستکاری = نادیده
+assert api_keys.load(st2) == {"GROQ_API_KEY": [KEY]}
+st2.data["api_keys"]["GROQ_API_KEY"]["keys"][0]["c"] = "00" * 5; assert api_keys.load(st2) == {}                         # دستکاری = نادیده
 st3 = State(path); st3.data["api_keys"]["EVIL_ENV"] = st3.data["api_keys"]["GROQ_API_KEY"]; assert list(api_keys.load(st3)) == ["GROQ_API_KEY"]
 os.environ["API_KEYS_SECRET"] = "d" * 32                                                                        # راز رمزنگاری عوض شد (state همچنان معتبر است)
 chg = State(path); assert "GROQ_API_KEY" in api_keys.stored(chg) and api_keys.load(chg) == {}               # خوانده نمی‌شود، بدون خطا؛ رکورد دست‌نخورده می‌ماند
-del os.environ["API_KEYS_SECRET"]; assert api_keys.load(State(path)) == {"GROQ_API_KEY": KEY}               # با راز قبلی دوباره باز می‌شود
+del os.environ["API_KEYS_SECRET"]; assert api_keys.load(State(path)) == {"GROQ_API_KEY": [KEY]}               # با راز قبلی دوباره باز می‌شود
 bad = State(path); bad.data["api_keys"] = "خراب"; assert api_keys.load(bad) == {}
 assert api_keys.drop(st2, "groq") and not api_keys.drop(st2, "groq")
 
@@ -117,20 +117,20 @@ async def main():
     s = await cmd(f"/api add groq good_BOTKEY_7777")
     assert s[0][0] == "delete" and s[0][2] == mid[0], s                                                           # اولین کار: پاک‌کردن پیام حاوی کلید
     assert any("✅" in t and "7777" in t for t in texts(bot)) and not any("good_BOTKEY" in t for t in texts(bot))
-    assert api_keys.load(state) == {"GROQ_API_KEY": "good_BOTKEY_7777"} and pn.ai.providers[0].key == "good_BOTKEY_7777"
+    assert api_keys.load(state) == {"GROQ_API_KEY": ["good_BOTKEY_7777"]} and pn.ai.providers[0].key == "good_BOTKEY_7777"
     assert "good_BOTKEY" not in open(path2, encoding="utf-8").read() and not state.dirty                          # روی دیسک رمزشده و ذخیره‌شده
     # وضعیت: منبع ربات + چهار نویسه
     assert "ربات (…7777)" in (await cmd("/api"))[0][2]
     # کلید بد: ذخیره نمی‌شود، سرویس قبلی می‌ماند
     s = await cmd("/api add groq BAD_keyzzzz_0000")
-    assert s[0][0] == "delete" and any("❌" in t and "رد شد" in t for t in texts(bot)) and api_keys.load(state) == {"GROQ_API_KEY": "good_BOTKEY_7777"}
+    assert s[0][0] == "delete" and any("❌" in t and "رد شد" in t for t in texts(bot)) and api_keys.load(state) == {"GROQ_API_KEY": ["good_BOTKEY_7777"]}
     assert pn.ai.providers[0].key == "good_BOTKEY_7777"
     # ورودی نامعتبر: پیام پاک می‌شود و کلید بازتاب داده نمی‌شود
     s = await cmd("/api add gpt5 good_BOTKEY_7777"); assert s[0][0] == "delete" and "ناشناخته" in texts(bot)[0] and "BOTKEY" not in texts(bot)[0]
     s = await cmd("/api add groq short"); assert s[0][0] == "delete" and "نامعتبر" in texts(bot)[0] and "short" not in texts(bot)[0].split("فرمت")[0]
     # پاک‌نشدن پیام: هشدار می‌دهد
     bot.fail_delete = True; s = await cmd("/api add gemini good_GEMKEY_5555"); bot.fail_delete = False
-    assert any("پیام حاوی کلید پاک نشد" in t for t in texts(bot)) and "GEMKEY" in "".join(k for k in api_keys.load(state).values())
+    assert any("پیام حاوی کلید پاک نشد" in t for t in texts(bot)) and "GEMKEY" in "".join(k for v in api_keys.load(state).values() for k in v)
     # بدون راز رمزنگاری: ذخیره نمی‌شود
     del os.environ["TG_API_HASH"]
     s = await cmd("/api add mistral good_NOSECRET_1"); os.environ["TG_API_HASH"] = "a" * 32

@@ -106,6 +106,9 @@ class State:
                         ak = loaded.get("api_keys")                                      # کلیدهای API رمزشده‌ی افزوده از پنل (/api)؛ بیرون از HMAC
                         if isinstance(ak, dict):
                             self.data["api_keys"] = {k: v for k, v in ak.items() if isinstance(k, str) and isinstance(v, dict)}
+                        ku = loaded.get("ai_keys")                                       # مصرف/اتمام سهمیه‌ی هر کلید (فقط هش کلید)
+                        if isinstance(ku, dict):
+                            self.data["ai_keys"] = {k: {h: r for h, r in v.items() if isinstance(r, dict)} for k, v in ku.items() if isinstance(v, dict)}
                         gm = loaded.get("groups_model")                                  # انتخاب مدل چت گروه از پنل (/model)
                         if isinstance(gm, dict):
                             self.data["groups_model"] = gm

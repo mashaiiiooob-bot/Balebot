@@ -9,6 +9,8 @@ import time
 
 import requests
 
+import keypool
+
 CF_MODEL = "@cf/baai/bge-m3"
 GL = "https://generativelanguage.googleapis.com/v1beta"
 WINDOW = 12 * 3600
@@ -32,9 +34,11 @@ def cosine(a, b):
 
 class Embedder:
     def __init__(self):
-        self.cf_token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+        self.cf_token = next(iter(keypool.collect("CLOUDFLARE_API_TOKEN")), "")
         self.cf_acct = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-        self.gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        self.gem_key = next(iter(keypool.collect("GEMINI_API_KEY")), "")
+        self._data = None
+        self._pools = {}
         self.provider = None
         self.model = None
         self.dims = None
@@ -55,6 +59,12 @@ class Embedder:
 
             if r.status_code == 200:
                 return r
+            try:
+                self._data = r.json()
+            except Exception:                                   # noqa: BLE001
+                self._data = None
+            if keypool.classify(error_prefix.replace("gem", "gemini"), r.status_code, self._data):
+                raise RuntimeError(f"{error_prefix}_http_{r.status_code}")      # سهمیه‌ی روزانه/کلید رد شده: تکرار بی‌فایده
             if r.status_code in (408, 429, 500, 502, 503, 504):
                 if attempt == EMBED_MAX_RETRIES - 1:
                     raise RuntimeError(f"{error_prefix}_http_{r.status_code}")
@@ -62,16 +72,50 @@ class Embedder:
                 continue
             raise RuntimeError(f"{error_prefix}_http_{r.status_code}")
 
+    def _rotating(self, env, provider, attr, call):
+        """همان مدل Embedding با کلید بعدی، وقتی سهمیه‌ی کلید فعلی تمام شود."""
+        keys = keypool.collect(env)
+        if not keys:
+            return call()
+        pool = self._pools.get(env)
+        if pool is None or pool.keys != keys:
+            pool = self._pools[env] = keypool.KeyPool(keys)
+        scope, error = f"{provider}_embed", RuntimeError(f"{provider[:3] if provider == 'gemini' else 'cf'}_http_429")
+        for _ in keys:
+            key = pool.current(scope)
+            if key is None:
+                break
+            setattr(self, attr, key)
+            self._data = None
+            try:
+                out = call()
+            except RuntimeError as exc:
+                error, m = exc, re.search(r"_http_(\d+)$", str(exc))
+                if m and pool.report(provider, scope, key, int(m.group(1)), self._data):
+                    continue
+                raise
+            pool.count(scope, key)
+            pool.report(provider, scope, key, 200)
+            return out
+        raise error
+
     def _cf(self, texts):
-        url = f"https://api.cloudflare.com/client/v4/accounts/{self.cf_acct}/ai/run/{CF_MODEL}"
-        r = self._post_with_retry(url, json={"text": texts}, headers={"Authorization": f"Bearer {self.cf_token}"}, timeout=30, error_prefix="cf")
+        return self._rotating("CLOUDFLARE_API_TOKEN", "cloudflare", "cf_token", lambda: self._cf_once(texts))
+
+    def _gem(self, texts):
+        return self._rotating("GEMINI_API_KEY", "gemini", "gem_key", lambda: self._gem_once(texts))
+
+    def _cf_once(self, texts):
+        acct, token = keypool.cloudflare_auth(self.cf_token)
+        url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{CF_MODEL}"
+        r = self._post_with_retry(url, json={"text": texts}, headers={"Authorization": f"Bearer {token}"}, timeout=30, error_prefix="cf")
         data = r.json()
         vecs = (data.get("result") or {}).get("data")
         if not vecs or len(vecs) != len(texts):
             raise RuntimeError("cf_bad_payload")
         return vecs
 
-    def _gem(self, texts):
+    def _gem_once(self, texts):
         extra = {"outputDimensionality": 1024} if "gemini-embedding" in (self._gem_model or "") else {}   # سازگار با ستون vector(1024)
         body = {"requests": [{"model": f"models/{self._gem_model}", "content": {"parts": [{"text": t}]},
                               "taskType": "SEMANTIC_SIMILARITY", **extra} for t in texts]}
@@ -104,7 +148,7 @@ class Embedder:
     def _try(self, name):
         """None = موفق (provider ست شد)؛ "" = کلید نیست (رد شد)؛ وگرنه متن خطا."""
         if name == "cloudflare":
-            if not (self.cf_token and self.cf_acct):
+            if not (self.cf_token and keypool.cloudflare_auth(self.cf_token)[0]):
                 return ""
             try:
                 v = self._cf(["آزمایش"])

@@ -518,17 +518,18 @@ class Panel:
             return
         async with self._api_lock:
             if act == "del":
-                had = api_keys.drop(self.state, name)
+                had = api_keys.drop(self.state, name, key)
                 if not had:
                     await say(f"برای <b>{name}</b> کلیدی از ربات ذخیره نشده است.")
                     return
                 self.state.save()
                 try:
-                    await asyncio.wait_for(asyncio.to_thread(api_keys.apply, self.ai, name, None), 90)
+                    await asyncio.wait_for(asyncio.to_thread(api_keys.apply, self.ai, name, None, self.state), 90)
                 except Exception:                                    # noqa: BLE001
                     self.counters["errors"] += 1
-                left = os.environ.get(api_keys.PROVIDERS[name], "").strip()
-                await say(f"✅ کلید ربات برای <b>{name}</b> حذف شد. " + ("از Secret همان سرویس استفاده می‌شود." if left else "Secret هم ندارد؛ این سرویس خاموش شد."))
+                env = api_keys.PROVIDERS[name]
+                left = len(api_keys.keypool.collect(env, api_keys.load(self.state).get(env, [])))
+                await say(f"✅ {had} کلید ربات برای <b>{name}</b> حذف شد. " + (f"{left} کلید دیگر باقی است." if left else "کلید دیگری ندارد؛ این سرویس خاموش شد."))
                 return
             # act == "add"
             warn = "" if deleted else "\n⚠️ پیام حاوی کلید پاک نشد؛ خودت آن را پاک کن."
@@ -537,7 +538,7 @@ class Panel:
                 return
             await say(f"⏳ در حال آزمون کلید <b>{name}</b>…" + warn)
             try:
-                ok, n_ok, reason = await asyncio.wait_for(asyncio.to_thread(api_keys.apply, self.ai, name, key), 90)
+                ok, n_ok, reason = await asyncio.wait_for(asyncio.to_thread(api_keys.apply, self.ai, name, key, self.state), 90)
             except asyncio.TimeoutError:
                 ok, n_ok, reason = False, 0, "timeout"
             except Exception as exc:                                 # noqa: BLE001

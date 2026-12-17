@@ -71,9 +71,14 @@ def _reserve(p, state):
     cap = getattr(p, "rpm_cap", None)
     if cap and p.used() >= cap:                       # AI_RPM_<NAME>: دستیار گروه هم از همان پنجره‌ی مشترکِ فیلتر خبر مصرف می‌کند
         return "سقف دقیقه‌ای این سرویس پر است"
+    pool = getattr(p, "pool", None)
+    if pool is not None:
+        ai.keypool.bind(state)
+        if pool.current(p.scope, p.cap) is None:
+            return "سهمیه‌ی روزانه تمام شده"
     rec = state.data.setdefault("ai", {})
     if rec.get("day") == time.strftime("%Y-%m-%d", time.gmtime()):
-        if rec.get(p.name, 0) >= p.limit:
+        if pool is None and rec.get(p.name, 0) >= p.limit:
             return "سهمیه‌ی روزانه تمام شده"
         rec[p.name] = rec.get(p.name, 0) + 1
         state.dirty = True
@@ -89,15 +94,25 @@ def _call(p, question, timeout=TIMEOUT):
     if p.name == "gemini":
         body = {"contents": [{"role": "user", "parts": [{"text": question}]}],
                 "generationConfig": {"maxOutputTokens": MAX_TOKENS}}
-        if p.backend == "gl":
-            status, data = ai._post(f"{ai.GL}/models/{p.model}:generateContent", body, {"x-goog-api-key": p.key}, timeout=timeout)
-        else:
-            status, data = ai._post(f"{ai.VX}/{p.model}:generateContent?key={p.key}", body, timeout=timeout)
     else:
         body = {"model": p.model, "max_tokens": MAX_TOKENS, "messages": [{"role": "user", "content": question}]}
         if "gpt-oss" in (p.model or ""):
             body["reasoning_effort"] = "low"
-        status, data = ai._post(f"{p.base}/chat/completions", body, {"Authorization": f"Bearer {p.key}"}, timeout=timeout)
+
+    def send():
+        if p.name == "gemini":
+            backend, model = p.route()
+            if backend == "gl":
+                status, data = ai._post(f"{ai.GL}/models/{model}:generateContent", body, {"x-goog-api-key": p.key}, timeout=timeout)
+            else:
+                status, data = ai._post(f"{ai.VX}/{model}:generateContent?key={p.key}", body, timeout=timeout)
+        else:
+            base, token = p.auth()
+            status, data = ai._post(f"{base}/chat/completions", body, {"Authorization": f"Bearer {token}"}, timeout=timeout)
+        p._data = data
+        return status, data
+
+    status, data = p.rotate(send)
     if status == 429 and hasattr(p, "_block_after_429"):      # سرویس سقف را اعلام کرد: قفلِ کوتاه برای همه‌ی مسیرها (خبر، گروه، /ask)؛ قبلاً فقط خطا برمی‌گشت
         try:
             p._note(data)

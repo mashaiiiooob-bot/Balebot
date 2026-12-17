@@ -14,6 +14,8 @@ from collections import deque
 
 import requests
 
+import keypool
+
 GL = "https://generativelanguage.googleapis.com/v1beta"
 VX = "https://aiplatform.googleapis.com/v1/publishers/google/models"
 
@@ -213,9 +215,17 @@ class Provider:
     min_interval = 5.0
     default_limit = 500
 
-    def __init__(self, key):
-        self.key = key.strip()
-        self.limit = int(os.environ.get(f"AI_LIMIT_{self.name.upper()}", "") or self.default_limit)
+    pool = None                  # ساختگی‌هایی که __init__ را صدا نمی‌زنند: رفتار تک‌کلیدی
+    _data = None
+    paid = False
+
+    def __init__(self, key, pool=None):
+        """key: یک کلید یا فهرست کلیدها (به‌ترتیب مصرف)."""
+        self.pool = pool or keypool.KeyPool(key)
+        self.key = self.pool.keys[0]
+        env_cap = int(os.environ.get(f"AI_LIMIT_{self.name.upper()}", "") or 0)
+        self.cap = env_cap or (self.default_limit if self.paid else None)      # سقف روزانه‌ی هر کلید؛ None = تا اعلام خود سرویس
+        self.limit = (env_cap or self.default_limit) * len(self.pool.keys)
         self.model = None
         self.probe = "not_run"
         self.ok = False
@@ -230,8 +240,36 @@ class Provider:
         self.rl = None
         self.lat = deque(maxlen=300)
 
+    @property
+    def scope(self):
+        """سهمیه‌ی هر کلید به‌ازای این نام شمرده می‌شود (NVIDIA: مشترک بین همه‌ی مدل‌ها)."""
+        return getattr(self, "family", None) or self.name
+
+    def rotate(self, call):
+        """call() → (status, خروجی) با self.key؛ اگر سهمیه‌ی کلید تمام شد یا رد شد، همان درخواست با کلید بعدی تکرار می‌شود."""
+        if self.pool is None:
+            return call()
+        status, out = 429, None
+        for _ in self.pool.keys:
+            key = self.pool.current(self.scope, self.cap)
+            if key is None:
+                break
+            self.key, self._data = key, None
+            status, out = call()
+            self.pool.count(self.scope, key)
+            hint = _dur(((self._data or {}).get("_rl") or {}).get("retry-after"))
+            if not self.pool.report(self.scope, self.scope, key, status, self._data, hint):
+                break
+            self._retry_hint = None
+        return status, out
+
+    def auth(self):
+        """(آدرس پایه، توکن) برای کلید فعلی."""
+        return getattr(self, "base", ""), self.key
+
     def _note(self, data):
         """مصرف توکن هر درخواست و سهمیه‌ی اعلام‌شده‌ی سرویس را (در صورت وجود) ثبت می‌کند؛ هرگز خطا نمی‌دهد."""
+        self._data = data
         try:
             usage = data.get("usage") or {}
             total = usage.get("total_tokens") or (data.get("usageMetadata") or {}).get("totalTokenCount")
@@ -259,7 +297,7 @@ class Provider:
     def _run(self, text):
         """_generate + اندازه‌گیری تأخیر و نرخ خطا (برای مقایسه‌ی سرویس‌ها)."""
         t0 = time.perf_counter()
-        status, out = self._generate(text)
+        status, out = self.rotate(lambda: self._generate(text))
         self.calls += 1
         if status == 200 and out is not None:
             self._strikes = 0
@@ -273,7 +311,7 @@ class Provider:
         raise NotImplementedError
 
     def init(self):
-        status, out = self._generate('Reply with JSON only: {"ok": true}')
+        status, out = self.rotate(lambda: self._generate('Reply with JSON only: {"ok": true}'))
         self.ok = status == 200 and out is not None
         self.probe = "ok" if self.ok else (f"http_{status}" if status != 200 else "bad_json")
 
@@ -315,7 +353,10 @@ class Provider:
         if rec.get("day") != day:
             rec.clear(); rec["day"] = day
         rec.setdefault(self.name, 0)
-        return rec[self.name] < self.limit
+        if self.pool is None:
+            return rec[self.name] < self.limit
+        keypool.bind(state)
+        return self.pool.current(self.scope, self.cap) is not None
 
     def judge(self, new_text, old_texts, state):
         state.data["ai"][self.name] += 1
@@ -367,13 +408,22 @@ class Gemini(Provider):
     default_limit = 500
     backend = None
 
+    def route(self):
+        """(backend, model) متناسب با نوع کلید فعلی (AI Studio یا Vertex express)."""
+        if self.backend == "gl" and self.key.startswith("AQ."):
+            return "vertex", "gemini-2.5-flash-lite"
+        if self.backend == "vertex" and self.key.startswith("AIza"):
+            return "gl", self.model
+        return self.backend, self.model
+
     def _generate(self, text):
         body = {"contents": [{"role": "user", "parts": [{"text": text}]}],
                 "generationConfig": {"temperature": 0, "maxOutputTokens": self.max_out, "responseMimeType": "application/json"}}
-        if self.backend == "gl":
-            status, data = _post(f"{GL}/models/{self.model}:generateContent", body, {"x-goog-api-key": self.key})
+        backend, model = self.route()
+        if backend == "gl":
+            status, data = _post(f"{GL}/models/{model}:generateContent", body, {"x-goog-api-key": self.key})
         else:
-            status, data = _post(f"{VX}/{self.model}:generateContent?key={self.key}", body)
+            status, data = _post(f"{VX}/{model}:generateContent?key={self.key}", body)
         self._note(data)
         if status != 200:
             return status, None
@@ -383,17 +433,22 @@ class Gemini(Provider):
             return 200, None
 
     def init(self):
-        try:  # ۱) Google AI Studio (AIza...)  ۲) Vertex express (AQ....)
-            r = requests.get(f"{GL}/models?pageSize=200", headers={"x-goog-api-key": self.key}, timeout=20)
-            if r.status_code == 200:
+        for key in self.pool.keys:      # ۱) Google AI Studio (AIza...)  ۲) Vertex express (AQ....)
+            if self.pool.status(self.scope, key)[0] != "ok":
+                continue
+            try:
+                r = requests.get(f"{GL}/models?pageSize=200", headers={"x-goog-api-key": key}, timeout=20)
+                if r.status_code != 200:
+                    continue
                 names = [m["name"].split("/")[-1] for m in r.json().get("models", [])
                          if "generateContent" in m.get("supportedGenerationMethods", []) and "flash-lite" in m["name"]]
                 stable = [n for n in names if not re.search(r"preview|exp|image|tts", n)]
                 pick = sorted(stable or names, key=lambda n: [float(x) for x in re.findall(r"\d+\.?\d*", n)] or [0])
                 if pick:
                     self.backend, self.model = "gl", pick[-1]
-        except Exception:
-            pass
+                    break
+            except Exception:
+                pass
         if not self.backend:
             self.backend, self.model = "vertex", "gemini-2.5-flash-lite"
         super().init()
@@ -411,10 +466,11 @@ class OpenAICompat(Provider):
             body["max_tokens"] = self.max_out + 480
             if "gpt-oss" in self.model:
                 body["reasoning_effort"] = "low"
-        status, data = _post(f"{self.base}/chat/completions", body, {"Authorization": f"Bearer {self.key}"})
+        base, token = self.auth()
+        status, data = _post(f"{base}/chat/completions", body, {"Authorization": f"Bearer {token}"})
         if status == 400:  # بعضی مدل‌ها response_format را نمی‌پذیرند
             body.pop("response_format")
-            status, data = _post(f"{self.base}/chat/completions", body, {"Authorization": f"Bearer {self.key}"})
+            status, data = _post(f"{base}/chat/completions", body, {"Authorization": f"Bearer {token}"})
         self._note(data)
         if status != 200:
             return status, None
@@ -427,7 +483,7 @@ class OpenAICompat(Provider):
                     return 200, None
             # مدل «تفکری»: توکن‌ها صرف فکرکردن شد و JSON کامل نشد؛ یک بار با بودجه‌ی بزرگ‌تر
             body["max_tokens"] = min(2000, int(body["max_tokens"]) * 3)
-            status, data = _post(f"{self.base}/chat/completions", body, {"Authorization": f"Bearer {self.key}"})
+            status, data = _post(f"{base}/chat/completions", body, {"Authorization": f"Bearer {token}"})
             if status != 200:
                 return status, None
             text, fin = self._content(data)
@@ -448,9 +504,17 @@ class OpenAICompat(Provider):
     def init(self):
         self.model = self.fallback_model
         self.listed = []
+        self.key = self.pool.current(self.scope, self.cap) or self.key
         try:
-            r = requests.get(f"{self.base}/models", headers={"Authorization": f"Bearer {self.key}"}, timeout=20)
-            if r.status_code == 200:
+            for key in self.pool.keys:             # فهرست مدل‌ها با اولین کلیدی که جواب بدهد
+                if self.pool.status(self.scope, key)[0] != "ok":
+                    continue
+                r = requests.get(f"{self.base}/models", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+                if r.status_code == 200:
+                    break
+            else:
+                r = None
+            if r is not None and r.status_code == 200:
                 ids = [m.get("id", "") for m in r.json().get("data", [])]
                 ids = [i for i in ids if i and not re.search(r"whisper|guard|safeguard|tts|embed|orpheus|moderation|prompt-guard", i, re.I)]
                 self.listed = ids[:8]
@@ -492,19 +556,14 @@ class Cloudflare(OpenAICompat):
     candidates = ("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/google/gemma-3-12b-it", "@cf/openai/gpt-oss-120b",
                   "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/qwen/qwen3-30b-a3b-fp8")
 
+    def auth(self):
+        acct, token = keypool.cloudflare_auth(self.key)       # هر کلید می‌تواند حساب خودش را داشته باشد
+        return f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1", token
+
     def init(self):
-        acct = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-        if not acct:
-            try:
-                r = requests.get("https://api.cloudflare.com/client/v4/accounts", headers={"Authorization": f"Bearer {self.key}"}, timeout=20)
-                res = r.json().get("result", []) if r.status_code == 200 else []
-                acct = res[0]["id"] if len(res) >= 1 else ""
-            except Exception:
-                acct = ""
-        if not acct:
+        if not any(keypool.cloudflare_auth(k)[0] for k in self.pool.keys):
             self.ok, self.probe = False, "no_account_id"
             return
-        self.base = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1"
         for model in self.candidates:  # اولین مدلی که واقعاً جواب بدهد
             self.model = model
             Provider.init(self)
@@ -515,6 +574,7 @@ class Cloudflare(OpenAICompat):
 class DeepSeek(OpenAICompat):
     # توجه: سرویس رایگان دائمی ندارد (اعتبار/سرور خارج از ایران)؛ آخرین گزینه با سقف کم
     name, base, min_interval, default_limit = "deepseek", "https://api.deepseek.com", 3.0, 150
+    paid = True                              # اعتبار پولی: سقف محلی برای هر کلید می‌ماند
     prefer, fallback_model = ("deepseek-chat",), "deepseek-chat"
 
 
@@ -555,8 +615,8 @@ class Nvidia(OpenAICompat):
                           r"riva|tts|asr|whisper|canary|parakeet|diffusion|sdxl|flux|cosmos|genmol|molmim|esm|alphafold|diffdock|evo2|"
                           r"code|starcoder|usdcode|translate|nemoretriever|moderation|topic-control|content-safety|detect|pii|gliner|ising|calibrat|decider|molecul|protein|quantum|reasoning", re.I)
 
-    def __init__(self, key, model=None, budget=None):
-        super().__init__(key)
+    def __init__(self, key, model=None, budget=None, pool=None):
+        super().__init__(key, pool=pool)
         try:
             self.rpm = max(1, int(os.environ.get("NVIDIA_RPM", "") or 38))
         except ValueError:
@@ -598,7 +658,10 @@ class Nvidia(OpenAICompat):
             cap = int(os.environ.get("NVIDIA_MODELS_MAX", "") or 10)
         except ValueError:
             cap = 10
-        r = requests.get(f"{self.base}/models", headers={"Authorization": f"Bearer {self.key}"}, timeout=20)
+        for key in self.pool.keys:
+            r = requests.get(f"{self.base}/models", headers={"Authorization": f"Bearer {key}"}, timeout=20)
+            if r.status_code == 200:
+                break
         if r.status_code != 200:
             return []
         ids = [m.get("id", "") for m in r.json().get("data", []) if m.get("id")]
@@ -633,15 +696,22 @@ ORDER = [(Nvidia, "NVIDIA_API_KEY"), (Groq, "GROQ_API_KEY"), (Gemini, "GEMINI_AP
 
 
 class AI:
-    def __init__(self, keys=None, only=None):
-        """keys: {ENV: کلید} که روی متغیرهای محیطی اولویت دارد (کلیدهای افزوده از پنل)؛ only: فقط این ENVها (برای ساخت یک سرویس)."""
+    def __init__(self, keys=None, only=None, env=True, persist=True):
+        """keys: {ENV: کلید یا فهرست کلیدها} از پنل؛ پیش از کلیدهای محیطی مصرف می‌شوند. only: فقط این ENVها.
+        env=False و persist=False: آزمون یک کلید تازه، بدون کلیدهای دیگر و بدون سابقه‌ی مصرف."""
         mode = (os.environ.get("AI_MODE", "") or "shadow").strip().lower()
         self.mode = mode if mode in ("off", "shadow", "on") else "shadow"
         self.strategy = (os.environ.get("AI_STRATEGY", "") or "failover").strip().lower()
         if self.strategy not in ("failover", "vote"):
             self.strategy = "failover"
-        envs = {**os.environ, **{k: v for k, v in (keys or {}).items() if str(v).strip()}}
-        self.providers = [cls(envs[env]) for cls, env in ORDER if envs.get(env, "").strip() and (only is None or env in only)]
+        keys = keys or {}
+        self.providers = []
+        for cls, name in ORDER:
+            if only is not None and name not in only:
+                continue
+            found = keypool.collect(name, keys.get(name) or []) if env else keypool.split(keys.get(name))
+            if found:
+                self.providers.append(cls(found, pool=keypool.KeyPool(found, persist)))
         if not self.providers:
             self.mode = "off"
         self.stats = {}
@@ -664,7 +734,7 @@ class AI:
                 except Exception:                      # noqa: BLE001
                     ids = []
                 if len(ids) >= 2:
-                    out += [Nvidia(p.key, model=m, budget=p.budget) for m in ids]
+                    out += [Nvidia(p.pool.keys, model=m, budget=p.budget, pool=p.pool) for m in ids]
                     continue
             out.append(p)
         self.providers = out
