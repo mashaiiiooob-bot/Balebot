@@ -456,6 +456,16 @@ class Gemini(Provider):
         if not self.backend:
             self.backend, self.model = "vertex", "gemini-2.5-flash-lite"
         super().init()
+        if not self.ok and isinstance(self._data, dict):
+            err = self._data.get("error") or {}
+            code = str(err.get("status") or "")[:40]
+            msg = str(err.get("message") or "")[:180]
+            # Never expose API keys in diagnostics.
+            for key in self.pool.keys:
+                if key:
+                    msg = msg.replace(key, "[REDACTED]")
+            if code or msg:
+                self.probe = f"{self.probe}:{code}:{msg}"[:240]
 
 
 class OpenAICompat(Provider):
