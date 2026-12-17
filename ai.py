@@ -441,9 +441,13 @@ class Gemini(Provider):
                 if r.status_code != 200:
                     continue
                 names = [m["name"].split("/")[-1] for m in r.json().get("models", [])
-                         if "generateContent" in m.get("supportedGenerationMethods", []) and "flash-lite" in m["name"]]
-                stable = [n for n in names if not re.search(r"preview|exp|image|tts", n)]
-                pick = sorted(stable or names, key=lambda n: [float(x) for x in re.findall(r"\d+\.?\d*", n)] or [0])
+                         if "generateContent" in m.get("supportedGenerationMethods", [])
+                         and re.search(r"gemini.*flash", m.get("name", ""), re.I)
+                         and not re.search(r"image|tts|audio|embedding", m.get("name", ""), re.I)]
+                stable = [n for n in names if not re.search(r"preview|exp", n, re.I)]
+                lite = [n for n in stable if "flash-lite" in n.lower()]
+                pool = lite or stable or names
+                pick = sorted(pool, key=lambda n: [float(x) for x in re.findall(r"\d+\.?\d*", n)] or [0])
                 if pick:
                     self.backend, self.model = "gl", pick[-1]
                     break
