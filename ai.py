@@ -411,7 +411,7 @@ class Gemini(Provider):
     def route(self):
         """(backend, model) متناسب با نوع کلید فعلی (AI Studio یا Vertex express)."""
         if self.backend == "gl" and self.key.startswith("AQ."):
-            return "vertex", "gemini-2.5-flash-lite"
+            return "gl", self.model
         if self.backend == "vertex" and self.key.startswith("AIza"):
             return "gl", self.model
         return self.backend, self.model
@@ -454,7 +454,8 @@ class Gemini(Provider):
             except Exception:
                 pass
         if not self.backend:
-            self.backend, self.model = "vertex", "gemini-2.5-flash-lite"
+            self.backend = "gl" if any(k.startswith("AQ.") for k in self.pool.keys) else "vertex"
+            self.model = "gemini-2.5-flash-lite"
         super().init()
         if not self.ok and isinstance(self._data, dict):
             err = self._data.get("error") or {}
