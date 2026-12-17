@@ -187,8 +187,12 @@ def check(state, live, timeout=CHECK_TIMEOUT):
     for f, slot in futs.items():
         try:
             out[slot] = f.result() if f in done else None
-        except Exception as exc:                     # noqa: BLE001  متن خطا ممکن است کلید داشته باشد: فقط نوع آن
-            out[slot] = (-1, None, None, type(exc).__name__, 0.0)
+        except Exception as exc:                     # noqa: BLE001
+            msg = str(exc)
+            for _, _, secret in all_keys(state, PROVIDERS[slot[0]]):
+                if secret:
+                    msg = msg.replace(secret, "[REDACTED]")
+            out[slot] = (-1, None, None, f"{type(exc).__name__}: {msg[:160]}"[:200], 0.0)
     return out
 
 
