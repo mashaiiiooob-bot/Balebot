@@ -504,7 +504,23 @@ class Panel:
         act, name, key, why = api_keys.parse(text)
         say = lambda body: self._send(self.bot.send, chat_id, body)
         if act == "list":
-            await say(api_keys.status(self.state, self.ai))
+            if self._api_lock is None:
+                self._api_lock = asyncio.Lock()
+            if self._api_lock.locked():
+                await say("⏳ یک آزمون یا تغییر کلید در حال انجام است؛ کمی صبر کن.")
+                return
+            async with self._api_lock:
+                await say("⏳ در حال آزمون زنده‌ی همه‌ی کلیدها…")
+                results = None
+                try:
+                    results = await asyncio.to_thread(api_keys.check, self.state, self.ai)
+                    api_keys.record(self.state, results)
+                    self.state.save()
+                except Exception:                                    # noqa: BLE001
+                    self.counters["errors"] += 1
+                    await say("⚠️ آزمون زنده انجام نشد؛ وضعیت ثبت‌شده:")
+                for page in api_keys.pages(api_keys.status(self.state, self.ai, results)):
+                    await say(page)
             return
         if act == "error":
             bad = {"provider": f"سرویس ناشناخته: <code>{esc(name)}</code>", "key": "کلید نامعتبر است (۸ تا ۴۰۰ نویسه‌ی ASCII، بدون فاصله).",

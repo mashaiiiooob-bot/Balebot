@@ -6,6 +6,7 @@
 - کلید پیش از ذخیره زنده آزموده می‌شود؛ کلید ناسالم ذخیره نمی‌شود.
 - فیلتر خبر، دستیار گروه، /ask و Embedding (semantic.py) همه همین کلیدها را می‌بینند.
 """
+import concurrent.futures
 import html
 import re
 import time
@@ -20,7 +21,7 @@ PROVIDERS = {cls.__name__.lower(): env for cls, env in ai.ORDER}
 CLASSES = {cls.__name__.lower(): cls for cls, _ in ai.ORDER}
 VALID = re.compile(r"^[\x21-\x7e]{8,400}$")            # نویسه‌ی قابل‌چاپِ ASCII بدون فاصله
 USAGE = ("فرمت:\n"
-         "<code>/api</code> ← وضعیت کلیدها\n"
+         "<code>/api</code> ← آزمون زنده و وضعیت همه‌ی کلیدها\n"
          "<code>/api add groq کلید</code> ← افزودن (کلیدهای قبلی می‌مانند)\n"
          "<code>/api del groq</code> ← حذف همه‌ی کلیدهای رباتِ این سرویس\n"
          "<code>/api del groq 1a2b</code> ← حذف فقط کلیدی که به 1a2b ختم می‌شود\n"
@@ -143,7 +144,100 @@ def _describe(pool, scope, key):
     return f"{'رد شده' if why == 'dead' else 'سهمیه تمام'} تا {when}"
 
 
-def status(state, live):
+CHECK_TIMEOUT = 45.0
+
+
+def all_keys(state, env):
+    """[(منبع، چهار نویسه، کلید خام یا None)] به همان ترتیب مصرف."""
+    out = [("ربات", str(b.get("tail", ""))[-4:], _open(b, env)) for b in boxes(state, env)]
+    known = {k for _, _, k in out}
+    return out + [("Secret/متغیر", k[-4:], k) for k in keypool.env_keys(env) if k not in known]
+
+
+def _probe(cls, key, model, backend):
+    """یک درخواست واقعی و کوچک با همین کلید. خروجی: (کد وضعیت، داده‌ی خطا، مدل، probe، تأخیر ثانیه)."""
+    p = cls([key], pool=keypool.KeyPool([key], persist=False))
+    p.max_out = 400                                  # مدل‌های تفکری
+    t0 = time.monotonic()
+    if model:                                        # همان مدلِ در حال کار
+        p.model, p.backend = model, backend
+        ai.Provider.init(p)
+    else:
+        p.init()
+    code = 200 if p.probe in ("ok", "bad_json") or p.probe.startswith("slow_") else (
+        int(p.probe[5:]) if p.probe.startswith("http_") else -1)
+    return code, p._data, p.model, p.probe, time.monotonic() - t0
+
+
+def check(state, live, timeout=CHECK_TIMEOUT):
+    """(مسدودکننده/شبکه) همه‌ی کلیدهای همه‌ی سرویس‌ها را هم‌زمان می‌آزماید. خروجی: {(سرویس، کلید): نتیجه‌ی _probe | None}."""
+    running = {}
+    for p in list(getattr(live, "providers", []) or []):
+        running.setdefault(type(p).__name__.lower(), p)
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=8)
+    futs = {}
+    for name, env in PROVIDERS.items():
+        p = running.get(name)
+        for _, _, key in all_keys(state, env):
+            if key:
+                futs[ex.submit(_probe, CLASSES[name], key, getattr(p, "model", None), getattr(p, "backend", None))] = (name, key)
+    done, _ = concurrent.futures.wait(futs, timeout=timeout)
+    ex.shutdown(wait=False, cancel_futures=True)
+    out = {}
+    for f, slot in futs.items():
+        try:
+            out[slot] = f.result() if f in done else None
+        except Exception as exc:                     # noqa: BLE001  متن خطا ممکن است کلید داشته باشد: فقط نوع آن
+            out[slot] = (-1, None, None, type(exc).__name__, 0.0)
+    return out
+
+
+def record(state, results):
+    """نتیجه‌ی آزمون را در استخر کلیدها ثبت می‌کند (در نخ اصلی): کلید سالم آزاد و کلید تمام‌شده/ردشده کنار گذاشته می‌شود."""
+    keypool.bind(state)
+    for (name, key), res in results.items():
+        if not res:
+            continue
+        pool = keypool.KeyPool([key])
+        if res[0] == 200:
+            pool.block(name, key, "quota", 0)
+        verdict = keypool.classify(name, res[0], res[1])
+        if verdict:
+            pool.block(name, key, *verdict)
+        pool.count(name, key)
+
+
+def _verdict(name, res):
+    """→ (سالم؟، متن)."""
+    if res is None:
+        return False, "⏱ پاسخ نداد (مهلت تمام شد)"
+    code, data, _, probe, sec = res
+    if code == 200:
+        return True, f"✅ سالم ({sec:.1f} ثانیه)" + ("؛ کند" if probe.startswith("slow_") else "")
+    verdict = keypool.classify(name, code, data)
+    if verdict:
+        return False, "❌ کلید رد شد" if verdict[0] == "dead" else "🔋 سهمیه‌ی روزانه/اعتبار تمام"
+    if code == 429:
+        return False, "⏳ محدودیت موقت (۴۲۹)"
+    if code == 0:
+        return False, "⚠️ خطای شبکه/مهلت"
+    if probe == "no_account_id":
+        return False, "❌ شناسه‌ی حساب Cloudflare پیدا نشد"
+    return False, f"❌ خطا ({html.escape(probe)})"
+
+
+def pages(text, limit=3800):
+    """پیام بلند را از مرز خط‌ها تکه می‌کند (سقف تلگرام)."""
+    out, cur = [], ""
+    for line in text.split("\n"):
+        if cur and len(cur) + len(line) + 1 > limit:
+            out.append(cur)
+            cur = ""
+        cur += ("\n" if cur else "") + line
+    return out + [cur]
+
+
+def status(state, live, results=None):
     """HTML: هر سرویس، منبع کلید (ربات/Secret/ندارد) و سالم‌بودنش. کلید کامل هرگز نمایش داده نمی‌شود."""
     keypool.bind(state)
     active = {}
@@ -151,18 +245,22 @@ def status(state, live):
         fam = type(p).__name__.lower()
         active.setdefault(fam, p)
     lines = ["<b>🔑 کلیدهای API</b>", ""]
+    if results is not None:
+        good = sum(1 for (n, _), r in results.items() if _verdict(n, r)[0])
+        lines[1:1] = [f"آزمون زنده {time.strftime('%H:%M:%S UTC', time.gmtime())}: {good} از {len(results)} کلید سالم"]
     for name, env in PROVIDERS.items():
-        keys = []                                             # (منبع، چهار نویسه، کلید خام یا None)
-        for box in boxes(state, env):
-            keys.append(("ربات", str(box.get("tail", ""))[-4:], _open(box, env)))
-        known = {k for _, _, k in keys}
-        keys += [("Secret/متغیر", k[-4:], k) for k in keypool.env_keys(env) if k not in known]
+        keys = all_keys(state, env)
         p = active.get(name)
         run = f"✅ <code>{html.escape(p.model or '')}</code>" if p else ("❌ غیرفعال" if keys else "—")
         lines.append(f"• <b>{name}</b>: {f'{len(keys)} کلید' if keys else 'ندارد'} — {run}")
         pool = getattr(p, "pool", None) or keypool.KeyPool([k for _, _, k in keys if k])
         for i, (src, tail, raw) in enumerate(keys, 1):
-            note = _describe(pool, name, raw) if raw else "ناخوانا (راز عوض شده)"
+            if not raw:
+                note = "ناخوانا (راز عوض شده)"
+            elif results is not None and (name, raw) in results:
+                note = _verdict(name, results[(name, raw)])[1]
+            else:
+                note = _describe(pool, name, raw)
             lines.append(f"    {i}) {src} (…{html.escape(tail)}) — {note}")
     if not can_store():
         lines += ["", "⚠️ رازِ رمزنگاری در دسترس نیست (TG_API_HASH یا API_KEYS_SECRET)؛ افزودن کلید غیرفعال است."]

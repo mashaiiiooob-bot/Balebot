@@ -111,7 +111,7 @@ async def main():
     assert await cmd(f"/api add groq good_zzzz_1234", uid=8) == [] and await cmd("/api", uid=99) == [] and pn.counters["unauthorized"] == u + 2
     assert api_keys.stored(state) == {}
     # لیست
-    s = await cmd("/api"); body = s[0][2]
+    s = await cmd("/api"); body = s[-1][2]
     assert s[0][0] == "send" and "groq" in body and "gemini" in body and "کلید" in body
     # افزودن موفق: ابتدا پاک‌کردن پیام، سپس آزمون؛ کلید در هیچ پیامی نیست
     s = await cmd(f"/api add groq good_BOTKEY_7777")
@@ -120,7 +120,7 @@ async def main():
     assert api_keys.load(state) == {"GROQ_API_KEY": ["good_BOTKEY_7777"]} and pn.ai.providers[0].key == "good_BOTKEY_7777"
     assert "good_BOTKEY" not in open(path2, encoding="utf-8").read() and not state.dirty                          # روی دیسک رمزشده و ذخیره‌شده
     # وضعیت: منبع ربات + چهار نویسه
-    assert "ربات (…7777)" in (await cmd("/api"))[0][2]
+    assert "ربات (…7777)" in (await cmd("/api"))[-1][2]
     # کلید بد: ذخیره نمی‌شود، سرویس قبلی می‌ماند
     s = await cmd("/api add groq BAD_keyzzzz_0000")
     assert s[0][0] == "delete" and any("❌" in t and "رد شد" in t for t in texts(bot)) and api_keys.load(state) == {"GROQ_API_KEY": ["good_BOTKEY_7777"]}
