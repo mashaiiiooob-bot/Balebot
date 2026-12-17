@@ -165,7 +165,7 @@ def _probe(cls, key, model, backend):
     else:
         p.init()
     code = 200 if p.probe in ("ok", "bad_json") or p.probe.startswith("slow_") else (
-        int(p.probe[5:]) if p.probe.startswith("http_") else -1)
+        int(p.probe[5:].split(":", 1)[0]) if p.probe.startswith("http_") else -1)
     return code, p._data, p.model, p.probe, time.monotonic() - t0
 
 
