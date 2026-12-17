@@ -20,6 +20,7 @@ import requests
 import ai
 import ask
 import channel_comments
+import model_pick
 
 TEHRAN = dt.timezone(dt.timedelta(hours=3, minutes=30))
 PER_HOUR = 300           # پاسخ در هر گروه در ساعت (شامل تحلیل پست‌های چنل)
@@ -143,6 +144,7 @@ class Groups:
         # درخواست‌های مدل استخر جدا دارند: یک مدل کند نباید دیتابیس و ارسال پیام را قفل کند
         self.llm_pool = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="groups-llm")
         self.cc = channel_comments.ChannelComments(self)     # نظر ربات زیر پست‌های چنل (کامنت)
+        self.last_ok = None                                  # «نام مدل» آخرین پاسخ موفق؛ برای /model
         self.last_llm = []                                   # [(نام مدل، دلیل)] آخرین ناکامی‌ها؛ فقط برای عیب‌یابی، بدون متن پیام/کلید
 
     async def db(self, op, **kw):
@@ -245,10 +247,11 @@ class Groups:
         هر مدل مهلت HTTP مشخص دارد (درخواست واقعاً قطع می‌شود، نه فقط منتظرش نمی‌مانیم) و کل کار سقف زمانی دارد."""
         aic = self.panel.ai
         providers = list(aic.providers) if aic else []
-        order = [ask._match(n, providers) for n in ORDER]
+        names, only = model_pick.order(self.panel.state, ORDER)         # انتخاب ادمین (/model) روی ترتیب پیش‌فرض می‌نشیند
+        order = [ask._match(n, providers) for n in names]
         loop = asyncio.get_running_loop()
         start, tried, self.last_llm = loop.time(), [], []
-        for p in [x for x in order if x] + providers:
+        for p in [x for x in order if x] + ([] if only else providers):
             left = DEADLINE - (loop.time() - start)
             if left < 1 or len(tried) >= MAX_TRIES:
                 break
@@ -267,6 +270,7 @@ class Groups:
                 self.last_llm.append((p.name, type(exc).__name__))
                 continue
             if ok:
+                self.last_ok = f"{p.name} {p.model or ''}".strip()
                 return text
             self.last_llm.append((p.name, str(text)[:60]))
         self.panel.counters["groups_llm_fail"] += 1

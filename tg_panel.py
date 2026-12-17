@@ -13,14 +13,17 @@ import time
 
 import requests
 
+import ai
+import api_keys
 import ask
+import model_pick
 import tg_stats
 import dup_panel # [dup_manager]
 from telegram_out import TgError
 
 COMMANDS = [("start", "منوی اصلی"), ("stats", "آمار کانال"), ("top", "پست‌های برتر"), ("project", "فعالیت پروژه"),
             ("health", "سلامت سرویس‌ها"), ("id", "شناسه‌ی عددی من"),
-            ("ask", "پرسش از مدل‌های هوش مصنوعی")]
+            ("ask", "پرسش از مدل‌های هوش مصنوعی"), ("model", "انتخاب مدل چت گروه"), ("api", "مدیریت کلید API هوش مصنوعی")]
 
 
 # ------------------------------------------------------------------ Bot API
@@ -70,6 +73,9 @@ class PanelBot:
         if text:
             p.update({"text": text[:190], "show_alert": bool(alert)})
         return self._post("answerCallbackQuery", p)
+
+    def delete(self, chat, message_id):
+        return self._post("deleteMessage", {"chat_id": chat, "message_id": message_id})
 
     def delete_webhook(self):
         return self._post("deleteWebhook", {"drop_pending_updates": False})
@@ -321,6 +327,7 @@ class Panel:
         self.ai = None                  # ai.AI فعالِ پروژه (در poll وصل می‌شود)
         self.ask_admins = ask.admin_ids()  # /ask فقط TG_ADMIN_IDS (صاحب نشست خودکار اضافه نمی‌شود)
         self._ask_tasks = set()
+        self._api_lock = None
         self.on_collect = None          # callback(data) پس از هر دریافت موفق آمار کانال (مثلاً ارسال به Supabase)
 
     # ---- داده
@@ -437,6 +444,9 @@ class Panel:
         if cmd == "/ask":
             await self.on_ask(chat["id"], user, text)
             return
+        if cmd == "/api":                                   # کلید API: فقط TG_ADMIN_IDS؛ بررسی دسترسی داخل on_api
+            await self.on_api(chat["id"], user, msg)
+            return
         if not self.is_admin(user):
             self.counters["unauthorized"] += 1
             return
@@ -445,6 +455,9 @@ class Panel:
                 await self.groups.cc.refresh(force=True)
             body = esc(self.groups.cc.status()) if self.groups else "⚠️ کامنت‌گذاری خاموش است: دستیار گروه (SUPABASE_INGEST_URL و SUPABASE_INGEST_KEY) فعال نیست."
             await self._send(self.bot.send, chat["id"], body)
+            return
+        if cmd == "/model":                                 # انتخاب مدل هوش مصنوعیِ چت گروه
+            await self.on_model(chat["id"], text)
             return
         key = {"/start": "m", "/menu": "m", "/help": "m", "/stats": "ch:7", "/top": "top:7:v", "/project": "pj", "/health": "hl"}.get(cmd)
         if key is None:
@@ -455,6 +468,90 @@ class Panel:
         except Exception as exc:                      # noqa: BLE001
             text_, kb = f"⚠️ دریافت آمار ناموفق بود ({esc(type(exc).__name__)}). کمی بعد دوباره تلاش کن.", [[btn("🔄 تلاش دوباره", "m")]]
         await self._send(self.bot.send, chat["id"], text_, {"inline_keyboard": kb})
+
+    async def on_model(self, chat_id, text):
+        """/model: نمایش یا تغییر مدل چت گروه. فقط ادمین‌ها (بررسی در on_message)."""
+        act, names, only = model_pick.parse(text)
+        if act == "error":
+            bad = f"مدل ناشناخته: <code>{esc(names[0])}</code>\n\n" if names else ""
+            await self._send(self.bot.send, chat_id, bad + model_pick.USAGE)
+            return
+        import groups as groups_mod                          # تنبل: groups نباید هنگام import پنل لازم شود
+        default = groups_mod.ORDER
+        if act in ("set", "reset"):
+            model_pick.save(self.state, names, only)
+            self.state.save()
+        providers = list(self.ai.providers) if self.ai else []
+        last_ok = getattr(self.groups, "last_ok", None) if self.groups else None
+        head = {"set": "✅ ذخیره شد.\n\n", "reset": "✅ به پیش‌فرض برگشت.\n\n"}.get(act, "")
+        warn = "\n\n⚠️ دستیار گروه خاموش است (SUPABASE_INGEST_URL و SUPABASE_INGEST_KEY)؛ تنظیم ذخیره شد ولی تا روشن‌شدنش اثری ندارد." if not self.groups else ""
+        await self._send(self.bot.send, chat_id, head + model_pick.status(self.state, providers, default, last_ok) + warn)
+
+    async def on_api(self, chat_id, user, msg):
+        """/api: نمایش، افزودن و حذف کلید API سرویس‌های هوش مصنوعی. کلید هرگز لاگ یا بازتاب داده نمی‌شود."""
+        if int(user.get("id", 0) or 0) not in self.ask_admins:      # مثل /ask: فقط TG_ADMIN_IDS (صاحب نشست خودکار اضافه نمی‌شود)
+            self.counters["unauthorized"] += 1
+            return
+        text = msg.get("text") or ""
+        sub = (text.split() + ["", ""])[1].lower()
+        deleted = False
+        if sub in ("add", "set"):                                    # پیامِ حاوی کلید پیش از هر کار دیگری پاک می‌شود (حتی اگر نامعتبر باشد)
+            try:
+                await self._send(self.bot.delete, chat_id, msg.get("message_id"))
+                deleted = True
+            except Exception:                                        # noqa: BLE001
+                self.counters["errors"] += 1
+        act, name, key, why = api_keys.parse(text)
+        say = lambda body: self._send(self.bot.send, chat_id, body)
+        if act == "list":
+            await say(api_keys.status(self.state, self.ai))
+            return
+        if act == "error":
+            bad = {"provider": f"سرویس ناشناخته: <code>{esc(name)}</code>", "key": "کلید نامعتبر است (۸ تا ۴۰۰ نویسه‌ی ASCII، بدون فاصله).",
+                   "syntax": "دستور ناقص است."}.get(why, "دستور نامعتبر.")
+            await say(bad + "\n\n" + api_keys.USAGE)
+            return
+        if self._api_lock is None:
+            self._api_lock = asyncio.Lock()
+        if self._api_lock.locked():
+            await say("⏳ یک تغییر کلید در حال انجام است؛ کمی صبر کن.")
+            return
+        async with self._api_lock:
+            if act == "del":
+                had = api_keys.drop(self.state, name)
+                if not had:
+                    await say(f"برای <b>{name}</b> کلیدی از ربات ذخیره نشده است.")
+                    return
+                self.state.save()
+                try:
+                    await asyncio.wait_for(asyncio.to_thread(api_keys.apply, self.ai, name, None), 90)
+                except Exception:                                    # noqa: BLE001
+                    self.counters["errors"] += 1
+                left = os.environ.get(api_keys.PROVIDERS[name], "").strip()
+                await say(f"✅ کلید ربات برای <b>{name}</b> حذف شد. " + ("از Secret همان سرویس استفاده می‌شود." if left else "Secret هم ندارد؛ این سرویس خاموش شد."))
+                return
+            # act == "add"
+            warn = "" if deleted else "\n⚠️ پیام حاوی کلید پاک نشد؛ خودت آن را پاک کن."
+            if not api_keys.can_store():
+                await say("⚠️ رازِ رمزنگاری در دسترس نیست (TG_API_HASH یا API_KEYS_SECRET)؛ کلید ذخیره نشد." + warn)
+                return
+            await say(f"⏳ در حال آزمون کلید <b>{name}</b>…" + warn)
+            try:
+                ok, n_ok, reason = await asyncio.wait_for(asyncio.to_thread(api_keys.apply, self.ai, name, key), 90)
+            except asyncio.TimeoutError:
+                ok, n_ok, reason = False, 0, "timeout"
+            except Exception as exc:                                 # noqa: BLE001
+                ok, n_ok, reason = False, 0, type(exc).__name__
+            if not ok:
+                why_fa = ("خطای موقتِ سرویس؛ کمی بعد دوباره امتحان کن" if reason in ai.AI.TRANSIENT or reason == "timeout"
+                          else "کلید رد شد" if reason in ("http_401", "http_403")
+                          else "شناسه‌ی حساب Cloudflare پیدا نشد (CLOUDFLARE_ACCOUNT_ID را بگذار)" if reason == "no_account_id"
+                          else f"آزمون ناموفق ({esc(reason)})")
+                await say(f"❌ کلید <b>{name}</b> ذخیره نشد: {why_fa}.")
+                return
+            api_keys.put(self.state, name, key)
+            self.state.save()
+            await say(f"✅ کلید <b>{name}</b> ذخیره و فعال شد (…{esc(key[-4:])}؛ {n_ok} مدل/سرویس سالم). از اجراهای بعدی هم می‌ماند.")
 
     async def on_ask(self, chat_id, user, text):
         if int(user.get("id", 0) or 0) not in self.ask_admins:

@@ -633,13 +633,15 @@ ORDER = [(Nvidia, "NVIDIA_API_KEY"), (Groq, "GROQ_API_KEY"), (Gemini, "GEMINI_AP
 
 
 class AI:
-    def __init__(self):
+    def __init__(self, keys=None, only=None):
+        """keys: {ENV: کلید} که روی متغیرهای محیطی اولویت دارد (کلیدهای افزوده از پنل)؛ only: فقط این ENVها (برای ساخت یک سرویس)."""
         mode = (os.environ.get("AI_MODE", "") or "shadow").strip().lower()
         self.mode = mode if mode in ("off", "shadow", "on") else "shadow"
         self.strategy = (os.environ.get("AI_STRATEGY", "") or "failover").strip().lower()
         if self.strategy not in ("failover", "vote"):
             self.strategy = "failover"
-        self.providers = [cls(os.environ[env]) for cls, env in ORDER if os.environ.get(env, "").strip()]
+        envs = {**os.environ, **{k: v for k, v in (keys or {}).items() if str(v).strip()}}
+        self.providers = [cls(envs[env]) for cls, env in ORDER if envs.get(env, "").strip() and (only is None or env in only)]
         if not self.providers:
             self.mode = "off"
         self.stats = {}
@@ -716,6 +718,20 @@ class AI:
         self.providers = [p for p in self.providers if p.ok]
         if not self.providers:
             self.mode = "off"
+
+    def adopt(self, other, cls):
+        """همه‌ی سرویس‌های خانواده‌ی cls را با سرویس‌های سالم/ناسالمِ AI دیگر جایگزین می‌کند (کلید تازه از پنل).
+        لیست‌ها با انتساب یک‌جا عوض می‌شوند (نه تغییر درجا) تا نخ‌های در حال کار لیست نیمه‌کاره نبینند."""
+        keep = lambda p: not isinstance(p, cls)
+        rank = {c.name: i for i, (c, _) in enumerate(ORDER)}
+        order = lambda p: rank.get(getattr(p, "family", p.name), 99)
+        self.providers = sorted([p for p in self.providers if keep(p)] + list(other.providers), key=order)
+        self.failed = [p for p in self.failed if keep(p)] + list(other.failed)
+        if not self.providers:
+            self.mode = "off"
+        elif self.mode == "off":
+            mode = (os.environ.get("AI_MODE", "") or "shadow").strip().lower()
+            self.mode = mode if mode in ("off", "shadow", "on") else "shadow"
 
     def revive(self):
         """سرویس‌هایی که با خطای موقتی افتاده‌اند را دوباره می‌آزماید و در صورت سلامت به چرخه برمی‌گرداند (به ترتیب اولویت)."""
