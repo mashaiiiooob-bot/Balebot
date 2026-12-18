@@ -56,6 +56,26 @@ class BaleClient:
     def __init__(self, token: str):
         self.base = f"https://tapi.bale.ai/bot{token}/"
         self.session = requests.Session()
+        self._silent_ok = True            # اگر بله disable_notification را رد کرد، دیگر امتحانش نمی‌کنیم
+
+    def _post_quiet(self, method, data, files=None, silent=False):
+        """silent=True: disable_notification اضافه می‌شود. رد صریح (delivered=False) یعنی پیام نرفته؛ یک‌بار بدون پارامتر تلاش می‌شود
+        و از آن به بعد در این اجرا دیگر ارسال بی‌صدا امتحان نمی‌شود (تحویل نامشخص هرگز دوباره فرستاده نمی‌شود)."""
+        if not (silent and self._silent_ok):
+            return self._post(method, data, files)
+        try:
+            return self._post(method, {**data, "disable_notification": "true"}, files)
+        except BaleError as exc:
+            if exc.delivered is not False:
+                raise
+            self._silent_ok = False
+            if files:
+                for fh in files.values():
+                    try:
+                        fh.seek(0)
+                    except Exception:          # noqa: BLE001
+                        pass
+            return self._post(method, data, files)
 
     def _post(self, method, data=None, files=None):
         try:
@@ -77,11 +97,11 @@ class BaleClient:
             raise BaleError(f"Bale API rejected method: {method}", delivered=False)
         return payload.get("result")
 
-    def send_text(self, chat_id, text):
+    def send_text(self, chat_id, text, silent=False):
         result = None
         for i, chunk in enumerate(split_text(text)):
             try:
-                result = self._post("sendMessage", {"chat_id": chat_id, "text": chunk})
+                result = self._post_quiet("sendMessage", {"chat_id": chat_id, "text": chunk}, silent=silent)
             except BaleError as exc:
                 if i > 0:                # تکه‌های قبلی رفته‌اند؛ تلاش مجدد از تکه‌ی اول = متن تکراری
                     exc.partial = True
@@ -97,7 +117,7 @@ class BaleClient:
     def delete_message(self, chat_id, message_id):
         return self._post("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
 
-    def send_media(self, chat_id, path, caption, media_type):
+    def send_media(self, chat_id, path, caption, media_type, silent=False):
         method = {
             "photo": "sendPhoto",
             "video": "sendVideo",
@@ -116,11 +136,11 @@ class BaleClient:
         if not too_long and caption:
             data["caption"] = caption
         with open(path, "rb") as handle:
-            result = self._post(method, data=data, files={field: handle})
+            result = self._post_quiet(method, data, files={field: handle}, silent=silent)
         if too_long:
             # کپشن بیش از حد مجاز است؛ متن کامل جداگانه ارسال می‌شود.
             try:
-                self.send_text(chat_id, caption)
+                self.send_text(chat_id, caption, silent=silent)
             except BaleError as exc:
                 exc.partial = True       # خودِ مدیا قبلاً رفته؛ تلاش مجدد از اول مدیا را دوباره می‌فرستد
                 raise

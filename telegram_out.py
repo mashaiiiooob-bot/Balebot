@@ -326,15 +326,15 @@ class FanoutBale:
         except Exception:           # noqa: BLE001
             self.lane.counters["submit_errors"] += 1
 
-    def send_text(self, chat_id, text):
+    def send_text(self, chat_id, text, **kw):
         if str(chat_id) == self.main:
             self._safe(self.lane.submit_text, self._tg(text))
-        return self.real.send_text(chat_id, text)
+        return self.real.send_text(chat_id, text, **kw)          # kw (مثل silent=True) فقط وقتی داده شده به بله می‌رسد
 
-    def send_media(self, chat_id, path, caption, media_type):
+    def send_media(self, chat_id, path, caption, media_type, **kw):
         if str(chat_id) == self.main:
             self._safe(self.lane.submit_media, path, self._tg(caption or ""), media_type)
-        return self.real.send_media(chat_id, path, caption, media_type)
+        return self.real.send_media(chat_id, path, caption, media_type, **kw)
 
     def __getattr__(self, name):
         return getattr(self.real, name)

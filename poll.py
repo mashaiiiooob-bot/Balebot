@@ -44,6 +44,8 @@ import tail_learn
 import council
 import admin_brain
 import dup_manager # [dup_manager]
+import presentation
+import digest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 log = logging.getLogger("balebot")
@@ -54,6 +56,7 @@ STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 
          "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "table_runs": 0, "table_members": 0, "table_split": 0, "table_fallback": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
          "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0, "ledger_dup": 0, "delivery_unknown": 0}
 AIC = None
+DIGEST_STORE = digest.Digest()   # مرور دوره‌ای خبرهای مهم (فقط RAM؛ digest.py)
 ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
 SEM = {"olds": [], "c": None, "emb": None, "mem": semantic.Memory(), "cal": semantic.Calibrator(), "mode": "off", "vec": None, "top": None}   # معنایی (فقط RAM + کالیبراسیون)
 SENT_TS = deque(maxlen=300)   # زمان ارسال‌های اخیر (برای سقف ساعتی)
@@ -62,7 +65,7 @@ BRAIN = admin_brain.from_env()    # ادمین هوشمند: حافظه‌ی چ�
 DUPMGR = dup_manager.from_env() # [dup_manager]
 LEDGER = outbox.NullLedger()     # دفتر تحویل (outbox.py): دروازه‌ی قطعیِ «محتوای یکسان» + ادعای ارسال؛ در run() فعال می‌شود
 GATE_IMP = {"v": None}        # اهمیتِ پیامِ در حال بررسی (از دروازه)
-STORY_META = {"n": 0, "fu": "", "of": 0}   # «ماجرا»ی پیامِ در حال بررسی: n = پست‌های ارسال‌شده‌ی هم‌ماجرا، fu/of = قضاوت تحلیل‌گر (برای هر پیام صفر می‌شود)
+STORY_META = {"n": 0, "fu": "", "of": 0, "topic": "", "sum": ""}   # «ماجرا»ی پیامِ در حال بررسی: n = پست‌های ارسال‌شده‌ی هم‌ماجرا، fu/of = قضاوت تحلیل‌گر (برای هر پیام صفر می‌شود)
 # ---- قطعی/خطای سراسری Bale: پیام‌ها رد نمی‌شوند؛ ربات صبر می‌کند و دوباره تلاش می‌کند ----
 OUTAGE = {"until": 0.0, "step": 0, "since": 0.0, "diag_at": 0.0}
 SERVICE_ERR = re.compile(r"Bale HTTP (?:401|403|404|408|429|5\d\d)|Bale network error")
@@ -147,8 +150,24 @@ def sanitize_media(path, kind):
     return neutral
 
 
-async def forward(bale, message, text, tmpdir, text_only=False):
-    caption = build_caption(text)
+def _decorated(text, deco):
+    """ظاهر پیام (presentation.py): فقط روی متنِ در حال ارسال؛ ضدتکرار/دفتر تحویل همان متن پاک‌شده را می‌بینند."""
+    if deco is None or not (settings.BADGE or settings.STORY_LABEL or settings.TOPIC_TAGS or settings.TLDR_MIN_CHARS):
+        return text
+    return presentation.decorate(text, deco, badge_on=settings.BADGE, story_on=settings.STORY_LABEL,
+                                 topic_on=settings.TOPIC_TAGS, tldr_min=settings.TLDR_MIN_CHARS)
+
+
+def _quiet_kw(deco):
+    """ساعت سکوت (QUIET_HOURS، وقت تهران): خبرِ کم‌اهمیت‌تر از QUIET_MAX_IMP بی‌صدا می‌رود. خاموش = هیچ پارامتر اضافه‌ای نمی‌رود."""
+    if deco is not None and settings.QUIET_HOURS and presentation.is_quiet(datetime.now(timezone.utc), settings.QUIET_HOURS, deco.get("imp"), settings.QUIET_MAX_IMP):
+        return {"silent": True}
+    return {}
+
+
+async def forward(bale, message, text, tmpdir, text_only=False, deco=None):
+    caption = build_caption(_decorated(text, deco))
+    qkw = _quiet_kw(deco)
     media_path = None
     try:
         size = getattr(message.file, "size", 0) or 0
@@ -158,10 +177,10 @@ async def forward(bale, message, text, tmpdir, text_only=False):
                 media_path = await asyncio.to_thread(sanitize_media, media_path, media_kind(message))
         if media_path:
             await asyncio.to_thread(
-                bale.send_media, settings.BALE_DESTINATION, media_path, caption, media_kind(message)
+                bale.send_media, settings.BALE_DESTINATION, media_path, caption, media_kind(message), **qkw
             )
         else:
-            await asyncio.to_thread(bale.send_text, settings.BALE_DESTINATION, caption)
+            await asyncio.to_thread(bale.send_text, settings.BALE_DESTINATION, caption, **qkw)
     finally:
         if media_path and os.path.exists(media_path):
             try:
@@ -183,9 +202,12 @@ def ledger_key(msg, text, text_only=False):
 
 async def forward_once(bale, msg, text, tmpdir, text_only, lkey, ref):
     """forward() با ضمانت «حداکثر یک‌بار»: ادعای ثبت‌شده (و پایدار) پیش از ارسال؛ خطای نامشخص دوباره فرستاده نمی‌شود."""
+    deco = presentation.snapshot(GATE_IMP["v"], STORY_META)      # پیش از اولین await: globalها بین پیام‌ها عوض می‌شوند
     async def _go():
-        await forward(bale, msg, text, tmpdir, text_only)
+        await forward(bale, msg, text, tmpdir, text_only, deco=deco)
     await outbox.send_once(LEDGER, lkey, ref, _go)
+    if settings.DIGEST:
+        DIGEST_STORE.add(deco, text)                             # فقط پس از ارسال موفق (Skip/خطا از send_once بالا می‌آید)
 
 
 def skip_kind(exc):
@@ -459,6 +481,7 @@ async def apply_analyst(reason, sig, text, state):
     STATS[f"imp_{res['importance']}"] += 1
     GATE_IMP["v"] = res["importance"]
     STORY_META["of"], STORY_META["fu"] = res.get("story_of", 0), res.get("follow_up", "")
+    STORY_META["topic"], STORY_META["sum"] = res.get("topic", ""), res.get("summary", "")
     if SEM["c"] is not None and olds and olds == SEM["olds"]:
         SEM["cal"].add(SEM["c"], res["same_event_as"] > 0 and not res["adds_new_info"])   # برچسب خودکار برای آستانه‌ها
     verdict = analysis_verdict(res)
@@ -662,7 +685,7 @@ async def send_deferred(bale, state, it, client):
     reason, sig = classify(it["raw"], text, state)
     sig = sig or it["sig"]
     GATE_IMP["v"] = it["imp"]
-    STORY_META.update(n=0, fu="", of=0)
+    STORY_META.update(n=0, fu="", of=0, topic="", sum="")
     if reason is None:
         reason, _ = await apply_semantic(None, sig, text, state)
     if reason:
@@ -708,7 +731,7 @@ async def drain_deferred(bale, state, client, tmpdir):
             reason, sig = classify(best["raw"], text, state)
             sig = sig or best["sig"]
             GATE_IMP["v"] = best["imp"]
-            STORY_META.update(n=0, fu="", of=0)
+            STORY_META.update(n=0, fu="", of=0, topic="", sum="")
             if reason is None:
                 reason, _ = await apply_semantic(None, sig, text, state)
             if reason:
@@ -825,6 +848,7 @@ async def apply_analyst_and_gate(text, sig, state, olds, prior=None):
         STATS[f"imp_{res['importance']}"] += 1
         GATE_IMP["v"] = res["importance"]
         STORY_META["of"], STORY_META["fu"] = res.get("story_of", 0), res.get("follow_up", "")
+        STORY_META["topic"], STORY_META["sum"] = res.get("topic", ""), res.get("summary", "")
         if SEM["c"] is not None and olds and olds == SEM["olds"]:
             SEM["cal"].add(SEM["c"], res["same_event_as"] > 0 and not res["adds_new_info"])
         verdict = analysis_verdict(res)
@@ -1123,7 +1147,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         if msg.id <= last:
             continue
         raw = msg.message or ""
-        STORY_META.update(n=0, fu="", of=0)
+        STORY_META.update(n=0, fu="", of=0, topic="", sum="")
         text = clean_message(raw, getattr(msg, "entities", None), names, settings.BLOCKLIST)
         text, _tails = tail_learn.process(state, key, text)           # امضای تکراریِ همین منبع (یادگیری خودکار؛ فقط هش در state)
         if _tails:
@@ -1249,6 +1273,32 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         state.clear_fail(key, msg.id)
         state.set_last_id(key, msg.id)
         state.save()
+
+
+async def digest_tick(bale, state):
+    """در ساعت‌های DIGEST_HOURS (وقت تهران) یک‌بار «مرور خبرهای مهم» می‌فرستد؛ کمتر از DIGEST_MIN_ITEMS خبر = نمی‌فرستد (تا پایان همان ساعت دوباره می‌سنجد)."""
+    if not settings.DIGEST or time.monotonic() < OUTAGE["until"] or state.data.get("paused"):
+        return
+    now_utc = datetime.now(timezone.utc)
+    hours = digest.parse_hours(settings.DIGEST_HOURS)
+    if not hours or not DIGEST_STORE.due_slot(now_utc, hours, state.data["alerts"].get("digest_last", 0)):
+        return
+    now = time.time()
+    items = DIGEST_STORE.pick(now, settings.DIGEST_WINDOW_H, settings.DIGEST_TOP)
+    if len(items) < settings.DIGEST_MIN_ITEMS:
+        return
+    text = digest.build(items, int(settings.DIGEST_WINDOW_H), settings.SIGNATURE)
+    try:
+        await asyncio.to_thread(bale.send_text, settings.BALE_DESTINATION, text)
+    except Exception as exc:                                     # noqa: BLE001
+        if getattr(exc, "delivered", False) is False:
+            log.warning("Digest send failed (%s); will retry", type(exc).__name__)
+            return                                               # قطعاً نرفته: دور بعد دوباره
+        log.warning("Digest delivery unconfirmed; not re-sending")   # نامشخص: دوباره نمی‌فرستیم (تکراری نشود)
+    state.mark_alert("digest_last", now)
+    state.save()
+    DIGEST_STORE.clear_before(now + 1)
+    STATS["digest_sent"] = STATS.get("digest_sent", 0) + 1
 
 
 def write_status(info):
@@ -1512,6 +1562,10 @@ async def run():
             except Exception as exc:            # noqa: BLE001
                 log.error("Deferred drain failed: %s", type(exc).__name__)
             state.save()
+            try:
+                await digest_tick(bale, state)
+            except Exception as exc:            # noqa: BLE001  (دایجست هرگز نباید حلقه‌ی اصلی را بشکند)
+                log.error("Digest tick failed: %s", type(exc).__name__)
             await dm_restore_tick(client, bale, state, entities, tmpdir, scrub) # [dup_manager]
             totals = snapshot_metrics(state)
             if tg_lane:

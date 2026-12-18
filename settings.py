@@ -152,3 +152,19 @@ def get_sources():
         seen.add(key)
         out.append(item)
     return out
+
+# ---- ظاهر پیام برای کاربر (presentation.py)؛ پیش‌فرض کد «خاموش» است تا رفتار قبلی و تست‌ها بدون تغییر بمانند؛ workflow آن‌ها را روشن می‌کند ----
+def _flag(name, default="off"):
+    return _get(name, default).lower() in ("1", "on", "true", "yes", "روشن")
+
+BADGE = _flag("BADGE")                          # برچسب اهمیت در ابتدای پیام: 🔴 فوری (۵) / 🟠 مهم (۴) / ⚪️ (۳ و کمتر)
+STORY_LABEL = _flag("STORY_LABEL")              # «🔄 تحول تازه» برای خبری که ادامه‌ی یک ماجرا است و واقعیت تازه دارد
+TOPIC_TAGS = _flag("TOPIC_TAGS")                # هشتگ موضوعی (#اقتصاد…) از همان تماس تحلیل‌گر؛ فیلد topic به پرامپت اضافه می‌شود
+TLDR_MIN_CHARS = max(0, int(_get("TLDR_MIN_CHARS", "0") or 0))   # پیام بلندتر از این: خط «📝 خلاصه» (خلاصه‌ی تحلیل‌گر) بالای متن؛ ۰ = خاموش
+QUIET_HOURS = _get("QUIET_HOURS", "")           # مثلاً 23-7 (به وقت تهران): در این بازه پیام‌های کم‌اهمیت‌تر از QUIET_MAX_IMP بی‌صدا می‌روند
+QUIET_MAX_IMP = int(_get("QUIET_MAX_IMP", "5") or 5)   # اهمیت ≥ این مقدار در ساعت سکوت هم با صدا می‌رود
+DIGEST = _flag("DIGEST")                        # پیامِ «مرور خبرهای مهم» در ساعت‌های DIGEST_HOURS (وقت تهران)
+DIGEST_HOURS = _get("DIGEST_HOURS", "9,15,21")
+DIGEST_TOP = max(3, int(_get("DIGEST_TOP", "7") or 7))
+DIGEST_MIN_ITEMS = max(2, int(_get("DIGEST_MIN_ITEMS", "4") or 4))
+DIGEST_WINDOW_H = float(_get("DIGEST_WINDOW_H", "8") or 8)

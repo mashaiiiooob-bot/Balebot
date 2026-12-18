@@ -91,14 +91,33 @@ def _topic_rules():
             "clearly off-topic message as newsworthy=false with importance=1.\n")
 
 
-def analyst_prompt(story=None):
-    """پرامپت تحلیل‌گر؛ story=None ⇒ از متغیر محیطی STORY_MODE خوانده می‌شود."""
+# فیلد «موضوع» فقط وقتی TOPIC_TAGS روشن باشد به پرامپت اضافه می‌شود؛ خاموش = پرامپت دقیقاً مثل قبل.
+# کلیدها باید با presentation.TOPICS یکی باشند (تست tests/test_presentation.py این را می‌سنجد).
+_TOPIC_KEYS = "politics|military|economy|society|accident|sports|science|health|culture|world"
+_TOPIC_TASK = (
+    "{n}. topic: exactly ONE key from this fixed list that best describes the message: " + _TOPIC_KEYS.replace("|", ", ") + ". "
+    "politics = government, parties, elections, diplomacy; military = war, armed forces, weapons, security operations; "
+    "economy = prices, markets, currency, trade, energy, jobs; society = social issues, education, crime, daily life; "
+    "accident = accidents, disasters, fires, earthquakes, weather emergencies; sports; science = science, technology, space; "
+    "health; culture = arts, media, religion, history; world = international events that fit no other key. Use the key only, in English.\n"
+)
+_TOPIC_SCHEMA_TAIL = ', "topic": "' + _TOPIC_KEYS + '"}}\n\n'
+
+
+def analyst_prompt(story=None, topic=None):
+    """پرامپت تحلیل‌گر؛ story=None ⇒ از STORY_MODE و topic=None ⇒ از TOPIC_TAGS در متغیر محیطی خوانده می‌شود."""
     if story is None:
         story = os.environ.get("STORY_MODE", "").strip().lower() in ("shadow", "on")
-    if not story:
-        return ANALYST_PROMPT
-    p = ANALYST_PROMPT.replace("Reply with JSON only:", _STORY_TASKS + "Reply with JSON only:", 1)
-    return p.replace('"adds_new_info": true|false}}', _STORY_SCHEMA, 1)
+    if topic is None:
+        topic = os.environ.get("TOPIC_TAGS", "").strip().lower() in ("1", "on", "true", "yes")
+    p = ANALYST_PROMPT
+    if story:
+        p = p.replace("Reply with JSON only:", _STORY_TASKS + "Reply with JSON only:", 1)
+        p = p.replace('"adds_new_info": true|false}}', _STORY_SCHEMA, 1)
+    if topic:
+        p = p.replace("Reply with JSON only:", _TOPIC_TASK.format(n=10 if story else 8) + "Reply with JSON only:", 1)
+        p = p.replace("}}\n\n", _TOPIC_SCHEMA_TAIL, 1)
+    return p
 
 
 def _analysis(out, n_old):
@@ -119,8 +138,11 @@ def _analysis(out, n_old):
     follow_up = out.get("follow_up") if story_of else ""
     if follow_up not in ("repeat", "commentary", "development"):
         follow_up = ""
+    topic = str(out.get("topic") or "").strip().lower()      # اختیاری؛ نامعتبر = بدون موضوع (کل پاسخ را باطل نمی‌کند)
+    if topic not in _TOPIC_KEYS.split("|"):
+        topic = ""
     return {"importance": imp, "banned": b, "ad": ad, "newsworthy": nw, "same_event_as": same, "adds_new_info": adds,
-            "story_of": story_of, "follow_up": follow_up,
+            "story_of": story_of, "follow_up": follow_up, "topic": topic,
             "banned_why": str(out.get("banned_why") or "")[:40], "summary": str(out.get("summary") or "")[:160]}
 
 

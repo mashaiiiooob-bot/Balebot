@@ -100,6 +100,17 @@ jobs:
           STORY_SIM: ${{ vars.STORY_SIM }}
           STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
           STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
+          BADGE: ${{ vars.BADGE || 'on' }}
+          STORY_LABEL: ${{ vars.STORY_LABEL || 'on' }}
+          TOPIC_TAGS: ${{ vars.TOPIC_TAGS || 'on' }}
+          TLDR_MIN_CHARS: ${{ vars.TLDR_MIN_CHARS || '700' }}
+          QUIET_HOURS: ${{ vars.QUIET_HOURS }}
+          QUIET_MAX_IMP: ${{ vars.QUIET_MAX_IMP }}
+          DIGEST: ${{ vars.DIGEST || 'on' }}
+          DIGEST_HOURS: ${{ vars.DIGEST_HOURS }}
+          DIGEST_TOP: ${{ vars.DIGEST_TOP }}
+          DIGEST_MIN_ITEMS: ${{ vars.DIGEST_MIN_ITEMS }}
+          DIGEST_WINDOW_H: ${{ vars.DIGEST_WINDOW_H }}
           TAIL_PATTERNS: ${{ secrets.TAIL_PATTERNS }}
           TAIL_LEARN: ${{ vars.TAIL_LEARN }}
           TAIL_LEARN_MIN: ${{ vars.TAIL_LEARN_MIN }}
