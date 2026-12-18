@@ -83,23 +83,29 @@ class TelegramBot:
         kind = error_kind(r.status_code, body.get("description") if isinstance(body, dict) else "")
         raise TgError(f"Telegram HTTP {r.status_code} on {method}", status=r.status_code, retry_after=ra, kind=kind)
 
-    def send_text(self, chat, text, markup=None, parse_mode=None):
+    def send_text(self, chat, text, markup=None, parse_mode=None, reply_to=None):
         res = None
         chunks = split_text(text)
         for i, chunk in enumerate(chunks):
             data = {"chat_id": chat, "text": chunk, "disable_web_page_preview": "true"}
             if parse_mode:
                 data["parse_mode"] = parse_mode
+            if reply_to and i == 0:                       # ریپلای به پستِ قبلیِ همان ماجرا؛ اگر آن پست پاک شده بود بدون ریپلای می‌رود
+                data["reply_to_message_id"] = reply_to
+                data["allow_sending_without_reply"] = "true"
             if markup and i == len(chunks) - 1:           # دکمه‌ها فقط روی آخرین تکه
                 data["reply_markup"] = json.dumps(markup)
             res = self._call("sendMessage", data)
         return res
 
-    def send_media(self, chat, path, caption, kind, markup=None, parse_mode=None):
+    def send_media(self, chat, path, caption, kind, markup=None, parse_mode=None, reply_to=None):
         method, field = _METHOD.get(kind, _METHOD["document"])
         caption = caption or ""
         too_long = (render.visible_len(caption) if parse_mode else len(caption)) > CAPTION_LIMIT     # با HTML تگ‌ها شمرده نمی‌شوند
         data = {"chat_id": chat}
+        if reply_to:
+            data["reply_to_message_id"] = reply_to
+            data["allow_sending_without_reply"] = "true"
         if caption and not too_long:
             data["caption"] = caption
             if parse_mode:
@@ -156,6 +162,7 @@ class TelegramLane:
         self.last_failure = None
         self.buttons = None             # reactions.Buttons (اختیاری): دکمه‌های زیر پست؛ None = بدون دکمه (رفتار قبلی)
         self._markup_bad = 0
+        self.ref_ids = collections.OrderedDict()   # شناسه‌ی داخلی پست -> message_id در تلگرام (برای ریپلای ماجرا)؛ فقط RAM
         self.on_published = None        # قلاب اختیاری: (نتیجه‌ی API تلگرام، متن/کپشن) بعد از هر ارسال موفق؛ خطایش ارسال را مختل نمی‌کند
 
     @classmethod
@@ -188,10 +195,10 @@ class TelegramLane:
             pass
         return True
 
-    def submit_text(self, text, html=None, topic=""):
-        return self._submit(_key("t", text), {"type": "text", "text": text, "html": html, "topic": topic or ""})      # کلید همیشه از متن ساده است (ضدتکرار مثل قبل)
+    def submit_text(self, text, html=None, topic="", ref="", reply_ref=""):
+        return self._submit(_key("t", text), {"type": "text", "text": text, "html": html, "topic": topic or "", "ref": ref, "reply_ref": reply_ref})      # کلید همیشه از متن ساده است (ضدتکرار مثل قبل)
 
-    def submit_media(self, path, caption, kind, html=None, topic=""):
+    def submit_media(self, path, caption, kind, html=None, topic="", ref="", reply_ref=""):
         key = _key("m", _file_hash(path), caption or "", kind)
         with self._lock:
             if key in self.seen or key in self._pending:
@@ -199,7 +206,7 @@ class TelegramLane:
                 return False
         dst = os.path.join(self._tmp, key + os.path.splitext(path)[1][:8])
         shutil.copyfile(path, dst)             # فایل اصلی بلافاصله پس از ارسال بله پاک می‌شود؛ کپی خودمان را داریم
-        ok = self._submit(key, {"type": "media", "path": dst, "caption": caption or "", "kind": kind, "html": html, "topic": topic or ""})
+        ok = self._submit(key, {"type": "media", "path": dst, "caption": caption or "", "kind": kind, "html": html, "topic": topic or "", "ref": ref, "reply_ref": reply_ref})
         if not ok:
             self._cleanup({"path": dst})
         return ok
@@ -225,6 +232,9 @@ class TelegramLane:
             html = None                                       # کپشن HTML از سقف می‌گذرد: همان نسخه‌ی ساده
         if html:
             kw["parse_mode"] = "HTML"
+        rid = self.ref_ids.get(item.get("reply_ref") or "")
+        if rid:
+            kw["reply_to"] = rid
         try:
             if item["type"] == "text":
                 item["res"] = self.bot.send_text(self.chat, html or item["text"], **kw)
@@ -250,6 +260,14 @@ class TelegramLane:
             self._markup_bad += 1
             err = self._send_once(item, None)
         return err
+
+    def _note_ref(self, item):
+        ref, res = item.get("ref"), item.get("res")
+        mid = res.get("message_id") if isinstance(res, dict) else None
+        if ref and mid:
+            self.ref_ids[ref] = mid
+            while len(self.ref_ids) > 500:
+                self.ref_ids.popitem(last=False)
 
     def _head(self):
         with self._lock:
@@ -305,6 +323,7 @@ class TelegramLane:
                 self._finish(item)
                 self._remember(item["key"], self.clock())
                 self.counters["sent"] += 1
+                self._note_ref(item)
                 self.last_ok, self.last_error = self.clock(), None
                 if self.on_published is not None:
                     try:
@@ -391,20 +410,32 @@ class FanoutBale:
             kw["rich"] = bale
         return rich.get("tg_html"), kw
 
+    @staticmethod
+    def _split_story(kw):
+        """story (از poll.forward): ref/tg_ref برای مسیر تلگرام؛ شناسه‌ی پیام بله برای ریپلای در بله (فقط وقتی هست به کلاینت واقعی می‌رسد)."""
+        st = kw.pop("story", None) or {}
+        lane = {k: v for k, v in (("ref", st.get("ref")), ("reply_ref", st.get("tg_ref"))) if v}
+        if st.get("bale"):
+            kw["story"] = {"bale": st["bale"]}
+        return lane, kw
+
     def send_text(self, chat_id, text, **kw):
         html, kw = self._split_rich(kw)
-        topic = kw.pop("tg_topic", "")                           # فقط برای مسیر تلگرام (انتخاب مجموعه‌ی واکنش)؛ به بله نمی‌رود
+        topic = kw.pop("tg_topic", "")
+        lane_kw, kw = self._split_story(kw)                           # فقط برای مسیر تلگرام (انتخاب مجموعه‌ی واکنش)؛ به بله نمی‌رود
         if str(chat_id) == self.main:
-            self._safe(self.lane.submit_text, self._tg(text), *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}))   # بدون موضوع: امضای قبلیِ lane دست‌نخورده
+            self._safe(self.lane.submit_text, self._tg(text), *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}), **lane_kw)   # بدون موضوع: امضای قبلیِ lane دست‌نخورده
         return self.real.send_text(chat_id, text, **kw)          # kw (مثل silent=True) فقط وقتی داده شده به بله می‌رسد
 
     def send_media(self, chat_id, path, caption, media_type, **kw):
         html, kw = self._split_rich(kw)
         topic = kw.pop("tg_topic", "")
+        lane_kw, kw = self._split_story(kw)
         if str(chat_id) == self.main:
-            self._safe(self.lane.submit_media, path, self._tg(caption or ""), media_type, *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}))
+            self._safe(self.lane.submit_media, path, self._tg(caption or ""), media_type, *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}), **lane_kw)
         return self.real.send_media(chat_id, path, caption, media_type, **kw)
 
     def __getattr__(self, name):
         return getattr(self.real, name)
 # rich-render:v1
+# story-thread:v1

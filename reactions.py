@@ -35,6 +35,28 @@ SETS = {                                    # موضوع (کلیدهای present
 }
 _FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
+# رنگ دکمه‌ها (TG_BTN_COLORS=on؛ Bot API ≥ 9.4): success = سبز، primary = آبی، danger = قرمز.
+# کلاینت‌های قدیمی (قبل از فوریه‌ی ۲۰۲۶) دکمه‌ی معمولی می‌بینند. برای تغییر پالت همین سه جدول را ویرایش کن.
+KIND_STYLE = {"up": "success", "clap": "success", "love": "success", "rise": "success",          # مثبت = سبز
+              "down": "danger", "sad": "danger", "angry": "danger", "fall": "danger",            # منفی = قرمز
+              "fire": "primary", "think": "primary", "wow": "primary", "pray": "primary"}        # خنثی/هیجان = آبی
+ACTION_STYLE = {"stats": "primary", "save": "success", "flag": "danger"}
+LINK_STYLE = {"bale": "primary", "share": "success"}
+
+
+def has_style(markup):
+    try:
+        return any("style" in b for row in markup["inline_keyboard"] for b in row)
+    except (TypeError, KeyError):
+        return False
+
+
+def strip_style(markup):
+    """همان صفحه‌کلید بدون رنگ (کپی؛ ورودی تغییر نمی‌کند)."""
+    if not markup or "inline_keyboard" not in markup:
+        return markup
+    return {**markup, "inline_keyboard": [[{k: v for k, v in b.items() if k != "style"} for b in row] for row in markup["inline_keyboard"]]}
+
 
 def _fa(n):
     return str(n).translate(_FA)
@@ -75,12 +97,13 @@ def post_link(chat, mid):
 
 class Buttons:
     def __init__(self, state, *, bale_url="", bale_text="📲 ما را در بله دنبال کنید", share_url="", share_text="↗️ اشتراک‌گذاری",
-                 react=False, stats=False, save=False, flag=False, by_topic=True, flag_threshold=3,
+                 react=False, stats=False, save=False, flag=False, by_topic=True, flag_threshold=3, colors=False,
                  secret="", clock=time.time, cap=100, max_voters=500, edit_gap=3.0):
         self.state, self.clock = state, clock
         self.store = state.data.setdefault("reactions", {})      # "chat:mid" -> {"t", "c": {kind: n}, "v": {voterhash: kind}, "f": {flaghash: 1}, "a": 1}
         self.bale_url, self.bale_text, self.share_url, self.share_text = bale_url, bale_text, share_url, share_text
         self.react, self.stats, self.save, self.flag, self.by_topic = react, stats, save, flag, by_topic
+        self.colors = bool(colors)
         self.flag_threshold = max(1, int(flag_threshold))
         self._secret = (secret + "|balebot-rx").encode()
         self.cap, self.max_voters, self.edit_gap = cap, max_voters, edit_gap
@@ -93,26 +116,29 @@ class Buttons:
     def kinds_for(self, topic=""):
         return SETS.get(topic, DEFAULT_SET) if self.by_topic else DEFAULT_SET
 
+    def _b(self, button, style):
+        return {**button, "style": style} if (self.colors and style) else button
+
     def markup(self, counts=None, kinds=None, topic=""):
         rows, c = [], counts or {}
         if self.react:
             ks = kinds or self.kinds_for(topic)
-            rows.append([{"text": f"{EMOJI[k]} {c[k]}" if c.get(k) else EMOJI[k], "callback_data": PREFIX + k} for k in ks])
+            rows.append([self._b({"text": f"{EMOJI[k]} {c[k]}" if c.get(k) else EMOJI[k], "callback_data": PREFIX + k}, KIND_STYLE.get(k)) for k in ks])
             util = []
             if self.stats:
                 total = sum(c.values())
-                util.append({"text": f"📊 {total}" if total else "📊 آمار", "callback_data": PREFIX + "stats"})
+                util.append(self._b({"text": f"📊 {total}" if total else "📊 آمار", "callback_data": PREFIX + "stats"}, ACTION_STYLE["stats"]))
             if self.save:
-                util.append({"text": "🔖 ذخیره", "callback_data": PREFIX + "save"})
+                util.append(self._b({"text": "🔖 ذخیره", "callback_data": PREFIX + "save"}, ACTION_STYLE["save"]))
             if self.flag:
-                util.append({"text": "🚩 گزارش", "callback_data": PREFIX + "flag"})
+                util.append(self._b({"text": "🚩 گزارش", "callback_data": PREFIX + "flag"}, ACTION_STYLE["flag"]))
             if util:
                 rows.append(util)
         links = []
         if self.bale_url:
-            links.append({"text": self.bale_text, "url": self.bale_url})
+            links.append(self._b({"text": self.bale_text, "url": self.bale_url}, LINK_STYLE["bale"]))
         if self.share_url:
-            links.append({"text": self.share_text, "url": self.share_url})
+            links.append(self._b({"text": self.share_text, "url": self.share_url}, LINK_STYLE["share"]))
         if links:
             rows.append(links)
         return {"inline_keyboard": rows} if rows else None
@@ -280,5 +306,6 @@ def from_env(state, settings, tg_dest):
         share_url=(settings.TG_SHARE_URL or share_link(tg_dest, settings.TG_SHARE_TEXT)) if want_share else "",
         share_text=settings.TG_BTN_SHARE_TEXT,
         react=False, stats=settings.TG_BTN_STATS, save=settings.TG_BTN_SAVE, flag=settings.TG_BTN_FLAG,
-        by_topic=settings.TG_REACT_BY_TOPIC, flag_threshold=settings.TG_FLAG_THRESHOLD,
+        by_topic=settings.TG_REACT_BY_TOPIC, flag_threshold=settings.TG_FLAG_THRESHOLD, colors=getattr(settings, "TG_BTN_COLORS", False),
         secret=os.environ.get("TG_API_HASH", ""))
+# btn-colors:v1

@@ -23,6 +23,7 @@ import requests
 
 from bale_client import split_text
 import render
+import reactions
 
 CAPTION_LIMIT = 1024
 _METHOD = {"photo": ("sendPhoto", "photo"), "video": ("sendVideo", "video"),
@@ -162,6 +163,7 @@ class TelegramLane:
         self.last_failure = None
         self.buttons = None             # reactions.Buttons (اختیاری): دکمه‌های زیر پست؛ None = بدون دکمه (رفتار قبلی)
         self._markup_bad = 0
+        self._style_bad = 0             # رد شدنِ «رنگ دکمه‌ها» توسط تلگرام؛ سه بار = دکمه‌ها بی‌رنگ می‌روند (نه حذف دکمه)
         self.ref_ids = collections.OrderedDict()   # شناسه‌ی داخلی پست -> message_id در تلگرام (برای ریپلای ماجرا)؛ فقط RAM
         self.on_published = None        # قلاب اختیاری: (نتیجه‌ی API تلگرام، متن/کپشن) بعد از هر ارسال موفق؛ خطایش ارسال را مختل نمی‌کند
 
@@ -223,7 +225,8 @@ class TelegramLane:
     def _markup(self, item=None):
         if self.buttons is None or self._markup_bad >= 3:     # سه بار رد شدن = دکمه‌ها برای بقیه‌ی اجرا خاموش (پست‌ها مهم‌ترند)
             return None
-        return self.buttons.markup(topic=(item or {}).get("topic", ""))
+        mk = self.buttons.markup(topic=(item or {}).get("topic", ""))
+        return reactions.strip_style(mk) if (mk and self._style_bad >= 3) else mk
 
     def _send_once(self, item, mk):
         kw = {"markup": mk} if mk else {}                     # بدون دکمه: امضای قبلی بات (و بات‌های آزمایشی) دست‌نخورده
@@ -253,6 +256,12 @@ class TelegramLane:
             # ۴۰۰ یعنی قطعاً نرفته؛ شاید HTML رد شده: همان پست به‌صورت متن ساده می‌رود تا خبر از دست نرود
             self.counters["html_rejected"] += 1
             item["html"] = None
+            err = self._send_once(item, mk)
+        if err is not None and mk and err.status == 400 and getattr(err, "kind", "") not in ("chat", "too_large") and reactions.has_style(mk):
+            # ۴۰۰ یعنی قطعاً نرفته؛ شاید رنگ دکمه‌ها رد شده: اول همان دکمه‌ها بی‌رنگ، تا دکمه‌ها (و خبر) از دست نروند
+            self.counters["style_rejected"] += 1
+            self._style_bad += 1
+            mk = reactions.strip_style(mk)
             err = self._send_once(item, mk)
         if err is not None and mk and err.status == 400 and getattr(err, "kind", "") != "chat":
             # ۴۰۰ یعنی قطعاً نرفته؛ شاید خودِ دکمه (مثلاً URL نامعتبر) رد شده: همان پست بدون دکمه می‌رود تا خبر از دست نرود
@@ -439,3 +448,4 @@ class FanoutBale:
         return getattr(self.real, name)
 # rich-render:v1
 # story-thread:v1
+# btn-colors:v1

@@ -201,3 +201,9 @@ RICH_CARD_MIN_IMP = 1
 RICH_CARD_BRAND = _get("RICH_CARD_BRAND", BALE_DESTINATION)
 RICH_FONT = _get("RICH_FONT", "assets/fonts/Vazirmatn-Bold.ttf")   # فونت فارسی (اختیاری)؛ نبودن = DejaVu/Noto سیستم
 # rich-render:v1
+
+
+# ---- زنجیره‌ی ماجرا (STORY_REPLY)؛ پیش‌فرض خاموش ----
+STORY_REPLY = _flag("STORY_REPLY")                                       # روشن = پیامِ ادامه به پستِ قبلیِ همان ماجرا ریپلای می‌شود (بله و تلگرام)
+STORY_REPLY_MAX_H = max(0.1, float(_get("STORY_REPLY_MAX_H", "12") or 12))   # پستِ قدیمی‌تر از این (ساعت) والد حساب نمی‌شود
+# story-thread:v1

@@ -207,3 +207,8 @@ RICH_FONT = _get("RICH_FONT", "assets/fonts/Vazirmatn-Bold.ttf")   # فونت ف
 STORY_REPLY = _flag("STORY_REPLY")                                       # روشن = پیامِ ادامه به پستِ قبلیِ همان ماجرا ریپلای می‌شود (بله و تلگرام)
 STORY_REPLY_MAX_H = max(0.1, float(_get("STORY_REPLY_MAX_H", "12") or 12))   # پستِ قدیمی‌تر از این (ساعت) والد حساب نمی‌شود
 # story-thread:v1
+
+
+# ---- دکمه‌های رنگی تلگرام (reactions.py)؛ پیش‌فرض خاموش ----
+TG_BTN_COLORS = _flag("TG_BTN_COLORS")     # روشن = دکمه‌های زیر پست سبز/قرمز/آبی (Bot API ≥ 9.4؛ کلاینت قدیمی بی‌رنگ می‌بیند)
+# btn-colors:v1
