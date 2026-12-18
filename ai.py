@@ -104,7 +104,12 @@ _TOPIC_TASK = (
 _TOPIC_SCHEMA_TAIL = ', "topic": "' + _TOPIC_KEYS + '"}}\n\n'
 
 
-def analyst_prompt(story=None, topic=None):
+# فیلد «تیتر» فقط وقتی RICH_TITLE=ai باشد به پرامپت اضافه می‌شود؛ خاموش = پرامپت دقیقاً مثل قبل.
+_TITLE_TASK = "{n}. title: a short factual Persian headline for the message (at most 9 words, no quotes, no emoji, no trailing period).\n"
+_TITLE_SCHEMA_TAIL = ', "title": "..."}}\n\n'
+
+
+def analyst_prompt(story=None, topic=None, title=None):
     """پرامپت تحلیل‌گر؛ story=None ⇒ از STORY_MODE و topic=None ⇒ از TOPIC_TAGS در متغیر محیطی خوانده می‌شود."""
     if story is None:
         story = os.environ.get("STORY_MODE", "").strip().lower() in ("shadow", "on")
@@ -117,6 +122,11 @@ def analyst_prompt(story=None, topic=None):
     if topic:
         p = p.replace("Reply with JSON only:", _TOPIC_TASK.format(n=10 if story else 8) + "Reply with JSON only:", 1)
         p = p.replace("}}\n\n", _TOPIC_SCHEMA_TAIL, 1)
+    if title is None:
+        title = os.environ.get("RICH_TITLE", "").strip().lower() == "ai"
+    if title:
+        p = p.replace("Reply with JSON only:", _TITLE_TASK.format(n=8 + (2 if story else 0) + (1 if topic else 0)) + "Reply with JSON only:", 1)
+        p = p.replace("}}\n\n", _TITLE_SCHEMA_TAIL, 1)
     return p
 
 
@@ -141,9 +151,13 @@ def _analysis(out, n_old):
     topic = str(out.get("topic") or "").strip().lower()      # اختیاری؛ نامعتبر = بدون موضوع (کل پاسخ را باطل نمی‌کند)
     if topic not in _TOPIC_KEYS.split("|"):
         topic = ""
-    return {"importance": imp, "banned": b, "ad": ad, "newsworthy": nw, "same_event_as": same, "adds_new_info": adds,
+    title = " ".join(str(out.get("title") or "").split())[:90]      # اختیاری (RICH_TITLE=ai)؛ نبودنش پاسخ را باطل نمی‌کند
+    res = {"importance": imp, "banned": b, "ad": ad, "newsworthy": nw, "same_event_as": same, "adds_new_info": adds,
             "story_of": story_of, "follow_up": follow_up, "topic": topic,
             "banned_why": str(out.get("banned_why") or "")[:40], "summary": str(out.get("summary") or "")[:160]}
+    if title:
+        res["title"] = title                                        # فقط وقتی هست؛ دیکشنری بدون تیتر دقیقاً مثل قبل است
+    return res
 
 
 def _cut(s, n=600):
@@ -1014,3 +1028,4 @@ class AI:
             self._count("vote_single")
             return False if verdicts[0] is False else None
         return verdicts[0]
+# rich-render:v1
