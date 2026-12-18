@@ -93,7 +93,7 @@ jobs:
           AI_LIMIT_GROQ: ${{ vars.AI_LIMIT_GROQ }}
           AI_LIMIT_CLOUDFLARE: ${{ vars.AI_LIMIT_CLOUDFLARE }}
           MAX_PER_HOUR: ${{ vars.MAX_PER_HOUR }}
-          DEFER_MODE: ${{ vars.DEFER_MODE }}
+          DEFER_MODE: ${{ vars.DEFER_MODE || 'on' }}
           DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
           DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
           DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
@@ -135,9 +135,9 @@ jobs:
           TAIL_LEARN_MIN: ${{ vars.TAIL_LEARN_MIN }}
           STRIP_URLS: ${{ vars.STRIP_URLS }}
           TEXT_ONLY_SOURCES: ${{ secrets.TEXT_ONLY_SOURCES }}
-          PROMO_LOOP: ${{ secrets.PROMO_LOOP }}
+          PROMO_LOOP: ${{ secrets.PROMO_LOOP || 'on' }}
           PROMO_TEXT: ${{ secrets.PROMO_TEXT }}
-          PROMO_INTERVAL: ${{ secrets.PROMO_INTERVAL }}
+          PROMO_INTERVAL: ${{ secrets.PROMO_INTERVAL || '3600' }}
           PROMO_VISIBLE: ${{ secrets.PROMO_VISIBLE }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
@@ -203,7 +203,7 @@ jobs:
           POLL_INTERVAL: ${{ vars.POLL_INTERVAL }}
           BACKFILL_LIMIT: ${{ vars.BACKFILL_LIMIT }}
           PROFANITY_MIN_LEVEL: ${{ vars.PROFANITY_MIN_LEVEL }}
-          DUP_MANAGER: ${{ vars.DUP_MANAGER }} # [dup_manager]
+          DUP_MANAGER: ${{ vars.DUP_MANAGER || 'on' }} # [dup_manager]
           DUP_POLICY: ${{ vars.DUP_POLICY }} # [dup_manager]
 
       - name: Save state
