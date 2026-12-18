@@ -98,6 +98,7 @@ jobs:
           DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
           DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
           STORY_MODE: ${{ vars.STORY_MODE || 'shadow' }}
+          STORY_REPLY: ${{ vars.STORY_REPLY || 'on' }}
           STORY_SIM: ${{ vars.STORY_SIM }}
           STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
           STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
@@ -121,6 +122,7 @@ jobs:
           TG_BTN_BALE_URL: ${{ vars.TG_BTN_BALE_URL }}
           TG_BTN_BALE_TEXT: ${{ vars.TG_BTN_BALE_TEXT }}
           TG_BTN_SHARE: ${{ vars.TG_BTN_SHARE || 'on' }}
+          TG_BTN_COLORS: ${{ vars.TG_BTN_COLORS || 'on' }}
           TG_SHARE_URL: ${{ vars.TG_SHARE_URL }}
           TG_SHARE_TEXT: ${{ vars.TG_SHARE_TEXT }}
           TG_BTN_SHARE_TEXT: ${{ vars.TG_BTN_SHARE_TEXT }}
