@@ -1,3 +1,5 @@
+import os
+
 import requests
 
 TEXT_LIMIT = 4096
@@ -57,6 +59,8 @@ class BaleClient:
         self.base = f"https://tapi.bale.ai/bot{token}/"
         self.session = requests.Session()
         self._silent_ok = True            # اگر بله disable_notification را رد کرد، دیگر امتحانش نمی‌کنیم
+        self._rich_ok = True              # رندر غنی (مارک‌داون/دکمه): سه بار ۴۰۰ پشت‌سرهم = برای بقیه‌ی اجرا خاموش
+        self._rich_bad = 0
 
     def _post_quiet(self, method, data, files=None, silent=False):
         """silent=True: disable_notification اضافه می‌شود. رد صریح (delivered=False) یعنی پیام نرفته؛ یک‌بار بدون پارامتر تلاش می‌شود
@@ -97,11 +101,57 @@ class BaleClient:
             raise BaleError(f"Bale API rejected method: {method}", delivered=False)
         return payload.get("result")
 
-    def send_text(self, chat_id, text, silent=False):
+    def _rich_data(self, rich, plain, limit, key):
+        """نسخه‌ی غنی‌ی داده‌ی درخواست (مارک‌داون + دکمه) یا None. rich از render.for_poll می‌آید."""
+        if not rich or not self._rich_ok:
+            return None
+        d, md, mk = dict(plain), rich.get("bale_md"), rich.get("bale_markup")
+        if md and len(md) <= limit:
+            d[key] = md
+            mode = (os.environ.get("BALE_PARSE_MODE") or "Markdown").strip()
+            if mode.lower() != "none":              # none = بله خودش مارک‌داون را می‌خواند؛ پارامتری نفرست
+                d["parse_mode"] = mode
+        if mk:
+            d["reply_markup"] = mk
+        return d if d != plain else None
+
+    def _post_rich(self, method, plain, rich_data, files=None, silent=False):
+        """اول نسخه‌ی غنی؛ رد صریحِ ۴۰۰ (یعنی قطعاً نرفته) = همان پیام به‌صورت ساده. تحویل نامشخص هرگز دوباره فرستاده نمی‌شود."""
+        if not rich_data:
+            return self._post_quiet(method, plain, files, silent)
+        prev_silent = self._silent_ok
+        try:
+            return self._post_quiet(method, rich_data, files, silent)
+        except BaleError as exc:
+            msg = str(exc)
+            if exc.delivered is not False or not ("HTTP 400" in msg or "rejected method" in msg):
+                raise
+            self._rich_bad += 1
+            if self._rich_bad >= 3:
+                self._rich_ok = False
+            self._silent_ok = prev_silent           # _post_quiet ممکن است ۴۰۰ِ مارک‌داون را به‌اشتباه به «بی‌صدا» نسبت داده باشد
+            if files:
+                for fh in files.values():
+                    try:
+                        fh.seek(0)
+                    except Exception:               # noqa: BLE001
+                        pass
+            return self._post_quiet(method, plain, files, silent)
+
+    def pin_message(self, chat_id, message_id):
+        return self._post("pinChatMessage", {"chat_id": chat_id, "message_id": message_id})
+
+    def unpin_message(self, chat_id, message_id):
+        return self._post("unpinChatMessage", {"chat_id": chat_id, "message_id": message_id})
+
+    def send_text(self, chat_id, text, silent=False, rich=None):
         result = None
-        for i, chunk in enumerate(split_text(text)):
+        chunks = split_text(text)
+        for i, chunk in enumerate(chunks):
+            plain = {"chat_id": chat_id, "text": chunk}
+            rd = self._rich_data(rich, plain, TEXT_LIMIT, "text") if len(chunks) == 1 else None
             try:
-                result = self._post_quiet("sendMessage", {"chat_id": chat_id, "text": chunk}, silent=silent)
+                result = self._post_rich("sendMessage", plain, rd, silent=silent)
             except BaleError as exc:
                 if i > 0:                # تکه‌های قبلی رفته‌اند؛ تلاش مجدد از تکه‌ی اول = متن تکراری
                     exc.partial = True
@@ -117,7 +167,7 @@ class BaleClient:
     def delete_message(self, chat_id, message_id):
         return self._post("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
 
-    def send_media(self, chat_id, path, caption, media_type, silent=False):
+    def send_media(self, chat_id, path, caption, media_type, silent=False, rich=None):
         method = {
             "photo": "sendPhoto",
             "video": "sendVideo",
@@ -135,8 +185,9 @@ class BaleClient:
         data = {"chat_id": chat_id}
         if not too_long and caption:
             data["caption"] = caption
+        rd = self._rich_data(rich, data, CAPTION_LIMIT, "caption") if (caption and not too_long) else None
         with open(path, "rb") as handle:
-            result = self._post_quiet(method, data, files={field: handle}, silent=silent)
+            result = self._post_rich(method, data, rd, files={field: handle}, silent=silent)
         if too_long:
             # کپشن بیش از حد مجاز است؛ متن کامل جداگانه ارسال می‌شود.
             try:
@@ -145,3 +196,4 @@ class BaleClient:
                 exc.partial = True       # خودِ مدیا قبلاً رفته؛ تلاش مجدد از اول مدیا را دوباره می‌فرستد
                 raise
         return result
+# rich-render:v1

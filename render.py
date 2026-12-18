@@ -79,6 +79,7 @@ class Post:
     tag: str = ""         # «#سیاسی»
     stamp: str = ""       # «🕐 ۱۴:۳۰»
     signature: str = ""
+    note: str = ""        # «↩️ ادامه‌ی خبر ساعت ۱۴:۱۰» (STORY_REPLY)
 
 
 def build_post(text, deco, cfg, now_utc=None):
@@ -118,6 +119,7 @@ def build_post(text, deco, cfg, now_utc=None):
         title=title, summary=summary, body=body, tag=tag,
         stamp=stamp(now_utc) if getattr(cfg, "RICH_STAMP", True) else "",
         signature=getattr(cfg, "SIGNATURE", "") or "",
+        note=" ".join(str(deco.get("reply_note") or "").split()),
     )
 
 
@@ -131,6 +133,8 @@ def to_plain(p):
     top = []
     if hdr:
         top += [hdr, RULE]
+    if p.note:
+        top.append(p.note)
     if p.title:
         top.append("▌ " + p.title)
     foot = SEP.join(x for x in (p.tag, p.stamp) if x)
@@ -141,7 +145,7 @@ def to_html(p, quote_min=600):
     """HTML تلگرام: هدر و تیتر بولد، خلاصه در کوت، متنِ بلند در کوتِ جمع‌شونده."""
     e = lambda s: _html.escape(s, quote=False)       # noqa: E731
     hdr = SEP.join(x for x in ("<b>%s</b>" % e(p.head) if p.head else "", e(p.topic)) if x)
-    top = "\n".join(x for x in (hdr, "<b>%s</b>" % e(p.title) if p.title else "") if x)
+    top = "\n".join(x for x in (hdr, "<i>%s</i>" % e(p.note) if p.note else "", "<b>%s</b>" % e(p.title) if p.title else "") if x)
     if p.body:
         body = "<blockquote expandable>%s</blockquote>" % e(p.body) if quote_min and len(p.body) >= quote_min else e(p.body)
     else:
@@ -161,6 +165,8 @@ def to_md(p):
     top = []
     if hdr:
         top += [hdr, RULE]
+    if p.note:
+        top.append(_md(p.note))
     if p.title:
         top.append("*%s*" % _md(p.title))
     foot = SEP.join(x for x in (_md(p.tag), _md(p.stamp)) if x)
@@ -216,3 +222,4 @@ def for_poll(text, deco, cfg, now_utc=None):
     if mk:
         extra["bale_markup"] = mk
     return {"plain": to_plain(post), "extra": extra, "card": card_args(post, deco, cfg)}
+# story-thread:v1

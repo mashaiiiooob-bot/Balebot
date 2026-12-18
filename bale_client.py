@@ -126,9 +126,10 @@ class BaleClient:
             msg = str(exc)
             if exc.delivered is not False or not ("HTTP 400" in msg or "rejected method" in msg):
                 raise
-            self._rich_bad += 1
-            if self._rich_bad >= 3:
-                self._rich_ok = False
+            if any(rich_data.get(k) != plain.get(k) for k in ("text", "caption", "parse_mode", "reply_markup")):
+                self._rich_bad += 1                 # فقط وقتی خودِ بخش غنی (نه ریپلای) می‌تواند مقصر باشد
+                if self._rich_bad >= 3:
+                    self._rich_ok = False
             self._silent_ok = prev_silent           # _post_quiet ممکن است ۴۰۰ِ مارک‌داون را به‌اشتباه به «بی‌صدا» نسبت داده باشد
             if files:
                 for fh in files.values():
@@ -138,18 +139,25 @@ class BaleClient:
                         pass
             return self._post_quiet(method, plain, files, silent)
 
+    def _reply_extra(self, story):
+        """ریپلای به پستِ قبلیِ همان ماجرا (story از poll.forward)؛ بدون شناسه = {}."""
+        mid = (story or {}).get("bale")
+        return {"reply_to_message_id": mid} if mid else {}
+
     def pin_message(self, chat_id, message_id):
         return self._post("pinChatMessage", {"chat_id": chat_id, "message_id": message_id})
 
     def unpin_message(self, chat_id, message_id):
         return self._post("unpinChatMessage", {"chat_id": chat_id, "message_id": message_id})
 
-    def send_text(self, chat_id, text, silent=False, rich=None):
+    def send_text(self, chat_id, text, silent=False, rich=None, story=None):
         result = None
         chunks = split_text(text)
         for i, chunk in enumerate(chunks):
             plain = {"chat_id": chat_id, "text": chunk}
             rd = self._rich_data(rich, plain, TEXT_LIMIT, "text") if len(chunks) == 1 else None
+            if i == 0 and self._reply_extra(story):         # ریپلای فقط روی تکه‌ی اول؛ رد شدنش = همان پیام بدون ریپلای
+                rd = {**(rd or plain), **self._reply_extra(story)}
             try:
                 result = self._post_rich("sendMessage", plain, rd, silent=silent)
             except BaleError as exc:
@@ -167,7 +175,7 @@ class BaleClient:
     def delete_message(self, chat_id, message_id):
         return self._post("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
 
-    def send_media(self, chat_id, path, caption, media_type, silent=False, rich=None):
+    def send_media(self, chat_id, path, caption, media_type, silent=False, rich=None, story=None):
         method = {
             "photo": "sendPhoto",
             "video": "sendVideo",
@@ -186,6 +194,8 @@ class BaleClient:
         if not too_long and caption:
             data["caption"] = caption
         rd = self._rich_data(rich, data, CAPTION_LIMIT, "caption") if (caption and not too_long) else None
+        if self._reply_extra(story):
+            rd = {**(rd or data), **self._reply_extra(story)}
         with open(path, "rb") as handle:
             result = self._post_rich(method, data, rd, files={field: handle}, silent=silent)
         if too_long:
@@ -197,3 +207,4 @@ class BaleClient:
                 raise
         return result
 # rich-render:v1
+# story-thread:v1

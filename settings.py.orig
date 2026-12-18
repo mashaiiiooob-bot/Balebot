@@ -178,3 +178,26 @@ TG_SHARE_URL = _get("TG_SHARE_URL", "")
 TG_SHARE_TEXT = _get("TG_SHARE_TEXT", "")
 TG_BTN_SHARE_TEXT = _get("TG_BTN_SHARE_TEXT", "↗️ اشتراک‌گذاری")
 TG_REACTIONS = _flag("TG_REACTIONS")                  # 👍 🔥 😢 با شمارنده؛ فقط وقتی پنل تلگرام در همین اجرا زنده است
+TG_REACT_BY_TOPIC = _flag("TG_REACT_BY_TOPIC", "on")    # مجموعه‌ی ایموجی واکنش بر اساس موضوع پست (حوادث 🙏😢😡، اقتصاد 📈📉🤔 …)؛ off = همیشه 👍🔥😢
+TG_BTN_STATS = _flag("TG_BTN_STATS")                    # 📊 پاپ‌آپ آمار واکنش‌ها
+TG_BTN_SAVE = _flag("TG_BTN_SAVE")                      # 🔖 کپی پست در گفت‌وگوی خصوصی کاربر با ربات
+TG_BTN_FLAG = _flag("TG_BTN_FLAG")                      # 🚩 گزارش خواننده؛ رسیدن به آستانه = هشدار به ادمین‌ها
+TG_FLAG_THRESHOLD = max(1, int(_get("TG_FLAG_THRESHOLD", "3") or 3))
+
+
+# ---- رندر غنی پیام (render.py / card.py)؛ پیش‌فرض کد «خاموش» است تا رفتار قبلی و تست‌ها بدون تغییر بمانند ----
+RICH_MODE = True
+RICH_TG = "html"
+RICH_BALE = "fancy"
+RICH_TITLE = "ai"
+RICH_QUOTE_MIN = max(0, int(_get("RICH_QUOTE_MIN", "600") or 600))   # متن بلندتر از این در تلگرام «جمع‌شونده» می‌شود؛ ۰ = هرگز
+RICH_STAMP = True
+RICH_BALE_BTN = True
+RICH_BALE_BTN_TEXT = _get("RICH_BALE_BTN_TEXT", "📲 ما را در تلگرام دنبال کنید")
+_tg_dest = os.environ.get("TG_DESTINATION", "").strip()
+RICH_BALE_BTN_URL = _get("RICH_BALE_BTN_URL", "") or (("https://t.me/" + _tg_dest[1:]) if _tg_dest.startswith("@") and len(_tg_dest) > 1 else "")
+RICH_CARD = True
+RICH_CARD_MIN_IMP = 1
+RICH_CARD_BRAND = _get("RICH_CARD_BRAND", BALE_DESTINATION)
+RICH_FONT = _get("RICH_FONT", "assets/fonts/Vazirmatn-Bold.ttf")   # فونت فارسی (اختیاری)؛ نبودن = DejaVu/Noto سیستم
+# rich-render:v1

@@ -45,6 +45,8 @@ import council
 import admin_brain
 import dup_manager # [dup_manager]
 import presentation
+import render
+import card
 import digest
 import reactions
 
@@ -166,9 +168,19 @@ def _quiet_kw(deco):
     return {}
 
 
+def _tg_kw(bale, deco):
+    """موضوع پست برای انتخاب مجموعه‌ی واکنش در تلگرام؛ فقط وقتی کلاینت همان FanoutBale است (BaleClient این kwarg را نمی‌شناسد)."""
+    if deco is not None and deco.get("topic") and settings.TG_REACTIONS and settings.TG_REACT_BY_TOPIC and isinstance(bale, FanoutBale):
+        return {"tg_topic": deco["topic"]}
+    return {}
+
+
 async def forward(bale, message, text, tmpdir, text_only=False, deco=None):
     caption = build_caption(_decorated(text, deco))
-    qkw = _quiet_kw(deco)
+    qkw = {**_quiet_kw(deco), **_tg_kw(bale, deco)}
+    _rich = render.for_poll(text, deco, settings)     # RICH_MODE خاموش = None (رفتار قبلی)
+    if _rich:
+        caption, qkw = _rich["plain"], {**qkw, "rich": _rich["extra"]}
     media_path = None
     try:
         size = getattr(message.file, "size", 0) or 0
@@ -176,9 +188,13 @@ async def forward(bale, message, text, tmpdir, text_only=False, deco=None):
             media_path = await message.download_media(file=tmpdir)
             if media_path:
                 media_path = await asyncio.to_thread(sanitize_media, media_path, media_kind(message))
+        _ckind = None
+        if _rich and _rich.get("card") and not media_path:      # خبر فوریِ بدون مدیا: کارت تصویریِ برند‌شده (نبود Pillow/فونت = متن)
+            media_path = await asyncio.to_thread(card.make, tmpdir, **_rich["card"])
+            _ckind = "photo" if media_path else None
         if media_path:
             await asyncio.to_thread(
-                bale.send_media, settings.BALE_DESTINATION, media_path, caption, media_kind(message), **qkw
+                bale.send_media, settings.BALE_DESTINATION, media_path, caption, _ckind or media_kind(message), **qkw
             )
         else:
             await asyncio.to_thread(bale.send_text, settings.BALE_DESTINATION, caption, **qkw)
@@ -203,7 +219,8 @@ def ledger_key(msg, text, text_only=False):
 
 async def forward_once(bale, msg, text, tmpdir, text_only, lkey, ref):
     """forward() با ضمانت «حداکثر یک‌بار»: ادعای ثبت‌شده (و پایدار) پیش از ارسال؛ خطای نامشخص دوباره فرستاده نمی‌شود."""
-    deco = presentation.snapshot(GATE_IMP["v"], STORY_META)      # پیش از اولین await: globalها بین پیام‌ها عوض می‌شوند
+    deco = presentation.snapshot(GATE_IMP["v"], STORY_META)
+    deco["title"] = STORY_META.get("title", "")                  # تیتر AI (RICH_TITLE=ai)؛ خالی = بدون تأثیر      # پیش از اولین await: globalها بین پیام‌ها عوض می‌شوند
     async def _go():
         await forward(bale, msg, text, tmpdir, text_only, deco=deco)
     await outbox.send_once(LEDGER, lkey, ref, _go)
@@ -482,7 +499,7 @@ async def apply_analyst(reason, sig, text, state):
     STATS[f"imp_{res['importance']}"] += 1
     GATE_IMP["v"] = res["importance"]
     STORY_META["of"], STORY_META["fu"] = res.get("story_of", 0), res.get("follow_up", "")
-    STORY_META["topic"], STORY_META["sum"] = res.get("topic", ""), res.get("summary", "")
+    STORY_META["topic"], STORY_META["sum"], STORY_META["title"] = res.get("topic", ""), res.get("summary", ""), res.get("title", "")
     if SEM["c"] is not None and olds and olds == SEM["olds"]:
         SEM["cal"].add(SEM["c"], res["same_event_as"] > 0 and not res["adds_new_info"])   # برچسب خودکار برای آستانه‌ها
     verdict = analysis_verdict(res)
@@ -686,7 +703,7 @@ async def send_deferred(bale, state, it, client):
     reason, sig = classify(it["raw"], text, state)
     sig = sig or it["sig"]
     GATE_IMP["v"] = it["imp"]
-    STORY_META.update(n=0, fu="", of=0, topic="", sum="")
+    STORY_META.update(n=0, fu="", of=0, topic="", sum="", title="")
     if reason is None:
         reason, _ = await apply_semantic(None, sig, text, state)
     if reason:
@@ -732,7 +749,7 @@ async def drain_deferred(bale, state, client, tmpdir):
             reason, sig = classify(best["raw"], text, state)
             sig = sig or best["sig"]
             GATE_IMP["v"] = best["imp"]
-            STORY_META.update(n=0, fu="", of=0, topic="", sum="")
+            STORY_META.update(n=0, fu="", of=0, topic="", sum="", title="")
             if reason is None:
                 reason, _ = await apply_semantic(None, sig, text, state)
             if reason:
@@ -849,7 +866,7 @@ async def apply_analyst_and_gate(text, sig, state, olds, prior=None):
         STATS[f"imp_{res['importance']}"] += 1
         GATE_IMP["v"] = res["importance"]
         STORY_META["of"], STORY_META["fu"] = res.get("story_of", 0), res.get("follow_up", "")
-        STORY_META["topic"], STORY_META["sum"] = res.get("topic", ""), res.get("summary", "")
+        STORY_META["topic"], STORY_META["sum"], STORY_META["title"] = res.get("topic", ""), res.get("summary", ""), res.get("title", "")
         if SEM["c"] is not None and olds and olds == SEM["olds"]:
             SEM["cal"].add(SEM["c"], res["same_event_as"] > 0 and not res["adds_new_info"])
         verdict = analysis_verdict(res)
@@ -1148,7 +1165,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         if msg.id <= last:
             continue
         raw = msg.message or ""
-        STORY_META.update(n=0, fu="", of=0, topic="", sum="")
+        STORY_META.update(n=0, fu="", of=0, topic="", sum="", title="")
         text = clean_message(raw, getattr(msg, "entities", None), names, settings.BLOCKLIST)
         text, _tails = tail_learn.process(state, key, text)           # امضای تکراریِ همین منبع (یادگیری خودکار؛ فقط هش در state)
         if _tails:
@@ -1673,3 +1690,4 @@ if __name__ == "__main__":
     if "--test-bale" in sys.argv:
         sys.exit(test_bale())
     sys.exit(asyncio.run(run()))
+# rich-render:v1
