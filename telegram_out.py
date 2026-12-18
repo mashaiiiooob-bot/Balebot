@@ -188,10 +188,10 @@ class TelegramLane:
             pass
         return True
 
-    def submit_text(self, text, html=None):
-        return self._submit(_key("t", text), {"type": "text", "text": text, "html": html})      # کلید همیشه از متن ساده است (ضدتکرار مثل قبل)
+    def submit_text(self, text, html=None, topic=""):
+        return self._submit(_key("t", text), {"type": "text", "text": text, "html": html, "topic": topic or ""})      # کلید همیشه از متن ساده است (ضدتکرار مثل قبل)
 
-    def submit_media(self, path, caption, kind, html=None):
+    def submit_media(self, path, caption, kind, html=None, topic=""):
         key = _key("m", _file_hash(path), caption or "", kind)
         with self._lock:
             if key in self.seen or key in self._pending:
@@ -199,7 +199,7 @@ class TelegramLane:
                 return False
         dst = os.path.join(self._tmp, key + os.path.splitext(path)[1][:8])
         shutil.copyfile(path, dst)             # فایل اصلی بلافاصله پس از ارسال بله پاک می‌شود؛ کپی خودمان را داریم
-        ok = self._submit(key, {"type": "media", "path": dst, "caption": caption or "", "kind": kind, "html": html})
+        ok = self._submit(key, {"type": "media", "path": dst, "caption": caption or "", "kind": kind, "html": html, "topic": topic or ""})
         if not ok:
             self._cleanup({"path": dst})
         return ok
@@ -213,10 +213,10 @@ class TelegramLane:
             except OSError:
                 pass
 
-    def _markup(self):
+    def _markup(self, item=None):
         if self.buttons is None or self._markup_bad >= 3:     # سه بار رد شدن = دکمه‌ها برای بقیه‌ی اجرا خاموش (پست‌ها مهم‌ترند)
             return None
-        return self.buttons.markup()
+        return self.buttons.markup(topic=(item or {}).get("topic", ""))
 
     def _send_once(self, item, mk):
         kw = {"markup": mk} if mk else {}                     # بدون دکمه: امضای قبلی بات (و بات‌های آزمایشی) دست‌نخورده
@@ -237,7 +237,7 @@ class TelegramLane:
             return TgError("Telegram unexpected error: " + type(exc).__name__)
 
     def _send(self, item):
-        mk = self._markup()
+        mk = self._markup(item)
         err = self._send_once(item, mk)
         if err is not None and item.get("html") and err.status == 400 and getattr(err, "kind", "") not in ("chat", "too_large"):
             # ۴۰۰ یعنی قطعاً نرفته؛ شاید HTML رد شده: همان پست به‌صورت متن ساده می‌رود تا خبر از دست نرود
@@ -367,10 +367,10 @@ class FanoutBale:
             return text[: -len(self.sig)] + self.tg_sig
         return text
 
-    def _safe(self, fn, *a):
+    def _safe(self, fn, *a, **kw):
         """خطای هر نوع در مسیر تلگرام هرگز نباید ارسال بله را مختل کند."""
         try:
-            fn(*a)
+            fn(*a, **kw)
         except Exception:           # noqa: BLE001
             self.lane.counters["submit_errors"] += 1
 
@@ -393,14 +393,16 @@ class FanoutBale:
 
     def send_text(self, chat_id, text, **kw):
         html, kw = self._split_rich(kw)
+        topic = kw.pop("tg_topic", "")                           # فقط برای مسیر تلگرام (انتخاب مجموعه‌ی واکنش)؛ به بله نمی‌رود
         if str(chat_id) == self.main:
-            self._safe(self.lane.submit_text, self._tg(text), *([self._tg_html(html)] if html else []))
+            self._safe(self.lane.submit_text, self._tg(text), *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}))   # بدون موضوع: امضای قبلیِ lane دست‌نخورده
         return self.real.send_text(chat_id, text, **kw)          # kw (مثل silent=True) فقط وقتی داده شده به بله می‌رسد
 
     def send_media(self, chat_id, path, caption, media_type, **kw):
         html, kw = self._split_rich(kw)
+        topic = kw.pop("tg_topic", "")
         if str(chat_id) == self.main:
-            self._safe(self.lane.submit_media, path, self._tg(caption or ""), media_type, *([self._tg_html(html)] if html else []))
+            self._safe(self.lane.submit_media, path, self._tg(caption or ""), media_type, *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}))
         return self.real.send_media(chat_id, path, caption, media_type, **kw)
 
     def __getattr__(self, name):

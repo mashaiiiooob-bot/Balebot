@@ -3,6 +3,7 @@ import asyncio, os, sys, tempfile
 from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import ai, poll, presentation as P, settings
+settings.RICH_MODE = False      # این تست قالبِ ساده‌ی پیام را می‌سنجد؛ Rich Render مستقل در tests/test_render.py تست می‌شود
 import bale_client
 from bale_client import BaleClient, BaleError
 

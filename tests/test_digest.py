@@ -3,6 +3,7 @@ import asyncio, os, sys, tempfile, time
 from datetime import datetime, timezone, timedelta
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import digest as G, poll, presentation as P, settings
+settings.RICH_MODE = False      # این تست قالبِ ساده‌ی پیام را می‌سنجد؛ Rich Render مستقل در tests/test_render.py تست می‌شود
 from state import State
 
 assert G.parse_hours("9,15 ,21") == [9, 15, 21] and G.parse_hours("") == [] and G.parse_hours("25,x,3،4") == [3, 4]

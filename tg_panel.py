@@ -68,11 +68,19 @@ class PanelBot:
             p["reply_markup"] = markup
         return self._post("editMessageText", p)
 
-    def answer(self, cb_id, text=None, alert=False):
+    def answer(self, cb_id, text=None, alert=False, url=None):
         p = {"callback_query_id": cb_id}
         if text:
             p.update({"text": text[:190], "show_alert": bool(alert)})
+        if url:                                          # تلگرام فقط لینک Start خودِ ربات (t.me/bot?start=…) را می‌پذیرد
+            p["url"] = url
         return self._post("answerCallbackQuery", p)
+
+    def me(self):
+        return self._post("getMe", {})
+
+    def copy(self, chat, from_chat, message_id):
+        return self._post("copyMessage", {"chat_id": chat, "from_chat_id": from_chat, "message_id": message_id})
 
     def delete(self, chat, message_id):
         return self._post("deleteMessage", {"chat_id": chat, "message_id": message_id})
@@ -445,6 +453,9 @@ class Panel:
         if cmd == "/id":
             await self._send(self.bot.send, chat["id"], f"شناسه‌ی عددی شما: <code>{int(user.get('id', 0))}</code>")
             return
+        if cmd == "/start" and self.reactions is not None and not self.is_admin(user):
+            await self._send(self.bot.send, chat["id"], "سلام 👋\nحالا به کانال برگردید و دکمه‌ی «🔖 ذخیره» را دوباره بزنید؛ پست در همین گفت‌وگو برایتان ذخیره می‌شود.")
+            return                                       # مدیران همچنان منوی پنل را می‌بینند
         if cmd == "/ask":
             await self.on_ask(chat["id"], user, text)
             return

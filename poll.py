@@ -168,9 +168,16 @@ def _quiet_kw(deco):
     return {}
 
 
+def _tg_kw(bale, deco):
+    """موضوع پست برای انتخاب مجموعه‌ی واکنش در تلگرام؛ فقط وقتی کلاینت همان FanoutBale است (BaleClient این kwarg را نمی‌شناسد)."""
+    if deco is not None and deco.get("topic") and settings.TG_REACTIONS and settings.TG_REACT_BY_TOPIC and isinstance(bale, FanoutBale):
+        return {"tg_topic": deco["topic"]}
+    return {}
+
+
 async def forward(bale, message, text, tmpdir, text_only=False, deco=None):
     caption = build_caption(_decorated(text, deco))
-    qkw = _quiet_kw(deco)
+    qkw = {**_quiet_kw(deco), **_tg_kw(bale, deco)}
     _rich = render.for_poll(text, deco, settings)     # RICH_MODE خاموش = None (رفتار قبلی)
     if _rich:
         caption, qkw = _rich["plain"], {**qkw, "rich": _rich["extra"]}

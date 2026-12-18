@@ -178,6 +178,11 @@ TG_SHARE_URL = _get("TG_SHARE_URL", "")
 TG_SHARE_TEXT = _get("TG_SHARE_TEXT", "")
 TG_BTN_SHARE_TEXT = _get("TG_BTN_SHARE_TEXT", "↗️ اشتراک‌گذاری")
 TG_REACTIONS = _flag("TG_REACTIONS")                  # 👍 🔥 😢 با شمارنده؛ فقط وقتی پنل تلگرام در همین اجرا زنده است
+TG_REACT_BY_TOPIC = _flag("TG_REACT_BY_TOPIC", "on")    # مجموعه‌ی ایموجی واکنش بر اساس موضوع پست (حوادث 🙏😢😡، اقتصاد 📈📉🤔 …)؛ off = همیشه 👍🔥😢
+TG_BTN_STATS = _flag("TG_BTN_STATS")                    # 📊 پاپ‌آپ آمار واکنش‌ها
+TG_BTN_SAVE = _flag("TG_BTN_SAVE")                      # 🔖 کپی پست در گفت‌وگوی خصوصی کاربر با ربات
+TG_BTN_FLAG = _flag("TG_BTN_FLAG")                      # 🚩 گزارش خواننده؛ رسیدن به آستانه = هشدار به ادمین‌ها
+TG_FLAG_THRESHOLD = max(1, int(_get("TG_FLAG_THRESHOLD", "3") or 3))
 
 
 # ---- رندر غنی پیام (render.py / card.py)؛ پیش‌فرض کد «خاموش» است تا رفتار قبلی و تست‌ها بدون تغییر بمانند ----

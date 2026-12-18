@@ -125,6 +125,11 @@ jobs:
           TG_SHARE_TEXT: ${{ vars.TG_SHARE_TEXT }}
           TG_BTN_SHARE_TEXT: ${{ vars.TG_BTN_SHARE_TEXT }}
           TG_REACTIONS: ${{ vars.TG_REACTIONS || 'on' }}
+          TG_REACT_BY_TOPIC: ${{ vars.TG_REACT_BY_TOPIC || 'on' }}
+          TG_BTN_STATS: ${{ vars.TG_BTN_STATS || 'on' }}
+          TG_BTN_SAVE: ${{ vars.TG_BTN_SAVE || 'on' }}
+          TG_BTN_FLAG: ${{ vars.TG_BTN_FLAG || 'on' }}
+          TG_FLAG_THRESHOLD: ${{ vars.TG_FLAG_THRESHOLD }}
           TAIL_PATTERNS: ${{ secrets.TAIL_PATTERNS }}
           TAIL_LEARN: ${{ vars.TAIL_LEARN }}
           TAIL_LEARN_MIN: ${{ vars.TAIL_LEARN_MIN }}

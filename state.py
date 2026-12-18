@@ -100,7 +100,7 @@ class State:
                             self.data["ledger"] = {k: v for k, v in led.items() if isinstance(v, dict) and v.get("s") in ("sending", "sent")}
                         rx = loaded.get("reactions")
                         if isinstance(rx, dict):
-                            self.data["reactions"] = {k: v for k, v in rx.items() if isinstance(v, dict) and isinstance(v.get("c", {}), dict) and isinstance(v.get("v", {}), dict)}
+                            self.data["reactions"] = {k: v for k, v in rx.items() if isinstance(v, dict) and isinstance(v.get("c", {}), dict) and isinstance(v.get("v", {}), dict) and isinstance(v.get("f", {}), dict)}
                         tl = loaded.get("tail_learn")                                    # امضاهای یادگرفته‌شده‌ی هر منبع (فقط هش)؛ ساختارِ خراب نادیده گرفته می‌شود
                         if isinstance(tl, dict):
                             self.data["tail_learn"] = {k: {h: r for h, r in v.items() if isinstance(r, dict) and isinstance(r.get("b", []), list)}
