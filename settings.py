@@ -181,18 +181,18 @@ TG_REACTIONS = _flag("TG_REACTIONS")                  # 👍 🔥 😢 با شم
 
 
 # ---- رندر غنی پیام (render.py / card.py)؛ پیش‌فرض کد «خاموش» است تا رفتار قبلی و تست‌ها بدون تغییر بمانند ----
-RICH_MODE = _flag("RICH_MODE")                                   # روشن = قالب شیک (هدر، تیتر، خلاصه‌ی کوت‌شده، ساعت) برای بله و تلگرام
-RICH_TG = _get("RICH_TG", "html").lower()                        # html = بولد/کوت/کوتِ جمع‌شونده در تلگرام | plain = فقط متن یونیکد
-RICH_BALE = _get("RICH_BALE", "fancy").lower()                   # fancy = فقط یونیکد (بی‌خطر) | md = بولد با مارک‌داون (بعد از probe_bale.py)
-RICH_TITLE = _get("RICH_TITLE", "first_line").lower()            # off | first_line (خط اول) | ai (تیتر تحلیل‌گر؛ نبودنش = خط اول)
+RICH_MODE = True
+RICH_TG = "html"
+RICH_BALE = "fancy"
+RICH_TITLE = "ai"
 RICH_QUOTE_MIN = max(0, int(_get("RICH_QUOTE_MIN", "600") or 600))   # متن بلندتر از این در تلگرام «جمع‌شونده» می‌شود؛ ۰ = هرگز
-RICH_STAMP = _get("RICH_STAMP", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # «🕐 ۱۴:۳۰» پایین پیام
-RICH_BALE_BTN = _flag("RICH_BALE_BTN")                           # دکمه‌ی لینک زیر پست بله (بعد از probe_bale.py)
+RICH_STAMP = True
+RICH_BALE_BTN = True
 RICH_BALE_BTN_TEXT = _get("RICH_BALE_BTN_TEXT", "📲 ما را در تلگرام دنبال کنید")
 _tg_dest = os.environ.get("TG_DESTINATION", "").strip()
 RICH_BALE_BTN_URL = _get("RICH_BALE_BTN_URL", "") or (("https://t.me/" + _tg_dest[1:]) if _tg_dest.startswith("@") and len(_tg_dest) > 1 else "")
-RICH_CARD = _flag("RICH_CARD")                                   # کارت تصویری برای خبرِ فوریِ بدون مدیا (نیاز به Pillow)
-RICH_CARD_MIN_IMP = int(_get("RICH_CARD_MIN_IMP", "5") or 5)
+RICH_CARD = True
+RICH_CARD_MIN_IMP = 1
 RICH_CARD_BRAND = _get("RICH_CARD_BRAND", BALE_DESTINATION)
 RICH_FONT = _get("RICH_FONT", "assets/fonts/Vazirmatn-Bold.ttf")   # فونت فارسی (اختیاری)؛ نبودن = DejaVu/Noto سیستم
 # rich-render:v1
