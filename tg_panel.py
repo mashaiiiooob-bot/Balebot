@@ -77,6 +77,9 @@ class PanelBot:
     def delete(self, chat, message_id):
         return self._post("deleteMessage", {"chat_id": chat, "message_id": message_id})
 
+    def edit_markup(self, chat, message_id, markup):
+        return self._post("editMessageReplyMarkup", {"chat_id": chat, "message_id": message_id, "reply_markup": markup or {"inline_keyboard": []}})
+
     def delete_webhook(self):
         return self._post("deleteWebhook", {"drop_pending_updates": False})
 
@@ -324,6 +327,7 @@ class Panel:
         self._lock = asyncio.Lock()
         self._stop = False
         self.groups = None              # groups.Groups (در poll وصل می‌شود)
+        self.reactions = None           # reactions.Buttons (در poll وصل می‌شود): callbackهای «rx:» از کاربران عادی
         self.ai = None                  # ai.AI فعالِ پروژه (در poll وصل می‌شود)
         self.ask_admins = ask.admin_ids()  # /ask فقط TG_ADMIN_IDS (صاحب نشست خودکار اضافه نمی‌شود)
         self._ask_tasks = set()
@@ -593,6 +597,9 @@ class Panel:
             self.last_error = type(task.exception()).__name__
 
     async def on_callback(self, cq):
+        if (cq.get("data") or "").startswith("rx:") and self.reactions is not None:
+            await self.reactions.on_callback(self, cq)         # واکنش خوانندگان؛ بدون بررسی ادمین (دکمه‌های پنل «rx:» ندارند)
+            return
         cid, user = cq.get("id"), cq.get("from")
         if not self.is_admin(user):
             self.counters["unauthorized"] += 1

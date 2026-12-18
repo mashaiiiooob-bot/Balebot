@@ -168,3 +168,13 @@ DIGEST_HOURS = _get("DIGEST_HOURS", "9,15,21")
 DIGEST_TOP = max(3, int(_get("DIGEST_TOP", "7") or 7))
 DIGEST_MIN_ITEMS = max(2, int(_get("DIGEST_MIN_ITEMS", "4") or 4))
 DIGEST_WINDOW_H = float(_get("DIGEST_WINDOW_H", "8") or 8)
+
+# ---- دکمه‌های زیر پست در تلگرام (reactions.py)؛ پیش‌فرض کد خاموش، workflow روشن می‌کند ----
+TG_BTN_BALE = _flag("TG_BTN_BALE")                    # دکمه‌ی لینک «کانال ما در بله» (لینک از BALE_DESTINATION=@name ساخته می‌شود)
+TG_BTN_BALE_URL = _get("TG_BTN_BALE_URL", "")         # جایگزینِ لینکِ ساخته‌شده (لازم اگر BALE_DESTINATION شناسه‌ی عددی است)
+TG_BTN_BALE_TEXT = _get("TG_BTN_BALE_TEXT", "📲 ما را در بله دنبال کنید")
+TG_BTN_SHARE = _flag("TG_BTN_SHARE")                  # دکمه‌ی «اشتراک‌گذاری» (لینک کانال؛ فقط وقتی TG_DESTINATION=@name یا TG_SHARE_URL داده شده)
+TG_SHARE_URL = _get("TG_SHARE_URL", "")
+TG_SHARE_TEXT = _get("TG_SHARE_TEXT", "")
+TG_BTN_SHARE_TEXT = _get("TG_BTN_SHARE_TEXT", "↗️ اشتراک‌گذاری")
+TG_REACTIONS = _flag("TG_REACTIONS")                  # 👍 🔥 😢 با شمارنده؛ فقط وقتی پنل تلگرام در همین اجرا زنده است

@@ -46,6 +46,7 @@ import admin_brain
 import dup_manager # [dup_manager]
 import presentation
 import digest
+import reactions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 log = logging.getLogger("balebot")
@@ -1454,7 +1455,8 @@ async def run():
     if tg_lane:
         bale = FanoutBale(bale, tg_lane, settings.BALE_DESTINATION, settings.SIGNATURE, os.environ.get("TG_SIGNATURE", ""))
         tg_task = asyncio.create_task(tg_lane.run())
-        log.info("Telegram lane enabled")
+        tg_lane.buttons = reactions.from_env(state, settings, tg_lane.chat)   # دکمه‌های لینک؛ واکنش‌ها بعد از بالا آمدن پنل روشن می‌شوند
+        log.info("Telegram lane enabled%s", " (buttons on)" if tg_lane.buttons else "")
     SINK.dest = "bale+tg" if tg_lane else "bale"
     sink_task = asyncio.create_task(SINK.run()) if SINK.enabled else None
     if sink_task:
@@ -1522,6 +1524,11 @@ async def run():
             panel.dup_mgr = DUPMGR # [dup_manager]
             panel.ai = AIC                                # برای /ask
             panel_tasks = [asyncio.create_task(panel.run()), asyncio.create_task(panel.snapshot_loop())]
+            if tg_lane is not None and tg_lane.buttons is not None and settings.TG_REACTIONS:
+                tg_lane.buttons.react = True                  # از این لحظه ضربه‌ها پاسخ داده می‌شوند (پنل getUpdates را می‌خواند)
+                panel.reactions = tg_lane.buttons
+                panel_tasks.append(asyncio.create_task(tg_lane.buttons.run(panel)))
+                log.info("Reaction buttons enabled")
             log.info("Telegram panel enabled (%d admin(s))", len(panel.admins))
             panel.groups = groups.build(panel)         # دستیار گروه (اگر Supabase تنظیم شده باشد)
             if panel.groups:
@@ -1571,6 +1578,8 @@ async def run():
             if tg_lane:
                 BASE_STATUS["tg"] = tg_lane.status()
             BASE_STATUS["tail_learn"] = tail_learn.stats(state)
+            if tg_lane and tg_lane.buttons:
+                BASE_STATUS["buttons"] = tg_lane.buttons.status()
             if panel:
                 BASE_STATUS["panel"] = panel.status()
             if BRAIN.enabled:

@@ -11,6 +11,7 @@
 import asyncio
 import collections
 import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -80,23 +81,32 @@ class TelegramBot:
         kind = error_kind(r.status_code, body.get("description") if isinstance(body, dict) else "")
         raise TgError(f"Telegram HTTP {r.status_code} on {method}", status=r.status_code, retry_after=ra, kind=kind)
 
-    def send_text(self, chat, text):
+    def send_text(self, chat, text, markup=None):
         res = None
-        for chunk in split_text(text):
-            res = self._call("sendMessage", {"chat_id": chat, "text": chunk, "disable_web_page_preview": "true"})
+        chunks = split_text(text)
+        for i, chunk in enumerate(chunks):
+            data = {"chat_id": chat, "text": chunk, "disable_web_page_preview": "true"}
+            if markup and i == len(chunks) - 1:           # دکمه‌ها فقط روی آخرین تکه
+                data["reply_markup"] = json.dumps(markup)
+            res = self._call("sendMessage", data)
         return res
 
-    def send_media(self, chat, path, caption, kind):
+    def send_media(self, chat, path, caption, kind, markup=None):
         method, field = _METHOD.get(kind, _METHOD["document"])
         caption = caption or ""
         too_long = len(caption) > CAPTION_LIMIT
         data = {"chat_id": chat}
         if caption and not too_long:
             data["caption"] = caption
+        if markup and not too_long:
+            data["reply_markup"] = json.dumps(markup)
         res = self._call(method, data, path, field)
         if too_long:
-            self.send_text(chat, caption)
+            self.send_text(chat, caption, markup=markup)  # کپشن بلند جدا می‌رود؛ دکمه‌ها زیر همان متن
         return res
+
+    def edit_markup(self, chat, message_id, markup):
+        return self._call("editMessageReplyMarkup", {"chat_id": chat, "message_id": message_id, "reply_markup": json.dumps(markup or {"inline_keyboard": []})})
 
 
 def _key(*parts):
@@ -134,6 +144,8 @@ class TelegramLane:
         self.last_ok = None
         self.counters_by_error = {}
         self.last_failure = None
+        self.buttons = None             # reactions.Buttons (اختیاری): دکمه‌های زیر پست؛ None = بدون دکمه (رفتار قبلی)
+        self._markup_bad = 0
         self.on_published = None        # قلاب اختیاری: (نتیجه‌ی API تلگرام، متن/کپشن) بعد از هر ارسال موفق؛ خطایش ارسال را مختل نمی‌کند
 
     @classmethod
@@ -191,17 +203,33 @@ class TelegramLane:
             except OSError:
                 pass
 
-    def _send(self, item):
+    def _markup(self):
+        if self.buttons is None or self._markup_bad >= 3:     # سه بار رد شدن = دکمه‌ها برای بقیه‌ی اجرا خاموش (پست‌ها مهم‌ترند)
+            return None
+        return self.buttons.markup()
+
+    def _send_once(self, item, mk):
+        kw = {"markup": mk} if mk else {}                     # بدون دکمه: امضای قبلی بات (و بات‌های آزمایشی) دست‌نخورده
         try:
             if item["type"] == "text":
-                item["res"] = self.bot.send_text(self.chat, item["text"])
+                item["res"] = self.bot.send_text(self.chat, item["text"], **kw)
             else:
-                item["res"] = self.bot.send_media(self.chat, item["path"], item["caption"], item["kind"])
+                item["res"] = self.bot.send_media(self.chat, item["path"], item["caption"], item["kind"], **kw)
             return None
         except TgError as exc:
             return exc
         except Exception as exc:               # noqa: BLE001
             return TgError("Telegram unexpected error: " + type(exc).__name__)
+
+    def _send(self, item):
+        mk = self._markup()
+        err = self._send_once(item, mk)
+        if err is not None and mk and err.status == 400 and getattr(err, "kind", "") != "chat":
+            # ۴۰۰ یعنی قطعاً نرفته؛ شاید خودِ دکمه (مثلاً URL نامعتبر) رد شده: همان پست بدون دکمه می‌رود تا خبر از دست نرود
+            self.counters["markup_rejected"] += 1
+            self._markup_bad += 1
+            err = self._send_once(item, None)
+        return err
 
     def _head(self):
         with self._lock:
@@ -301,7 +329,7 @@ class TelegramLane:
         return {"enabled": True, "queued": queued, "sent": self.counters["sent"], "failed_attempts": self.counters["failed_attempts"],
                 "dropped_age": self.counters["dropped_age"], "dropped_overflow": self.counters["dropped_overflow"],
                 "skipped_duplicate": self.counters["skipped_duplicate"], "last_error": self.last_error,
-                "dropped_permanent": self.counters["dropped_permanent"], "media_to_text": self.counters["media_to_text"],
+                "dropped_permanent": self.counters["dropped_permanent"], "media_to_text": self.counters["media_to_text"], "markup_rejected": self.counters["markup_rejected"],
                 "errors": dict(sorted(self.counters_by_error.items(), key=lambda kv: -kv[1])[:8]), "last_failure": self.last_failure,
                 "last_ok_utc": time.strftime("%Y-%m-%d %H:%M", time.gmtime(self.last_ok)) if self.last_ok else None}
 
