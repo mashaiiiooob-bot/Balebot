@@ -37,11 +37,9 @@ _FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
 # رنگ دکمه‌ها (TG_BTN_COLORS=on؛ Bot API ≥ 9.4): success = سبز، primary = آبی، danger = قرمز.
 # کلاینت‌های قدیمی (قبل از فوریه‌ی ۲۰۲۶) دکمه‌ی معمولی می‌بینند. برای تغییر پالت همین سه جدول را ویرایش کن.
-KIND_STYLE = {"up": "success", "clap": "success", "love": "success", "rise": "success",          # مثبت = سبز
-              "down": "danger", "sad": "danger", "angry": "danger", "fall": "danger",            # منفی = قرمز
-              "fire": "primary", "think": "primary", "wow": "primary", "pray": "primary"}        # خنثی/هیجان = آبی
-ACTION_STYLE = {"stats": "primary", "save": "success", "flag": "danger"}
-LINK_STYLE = {"bale": "primary", "share": "success"}
+KIND_STYLE = {k: "success" for k in EMOJI}  # همه واکنش‌ها سبز
+ACTION_STYLE = {"stats": "danger", "save": "danger", "flag": "danger"}  # ابزارها قرمز
+LINK_STYLE = {"bale": "primary", "share": "primary"}  # لینک‌ها آبی
 
 
 def has_style(markup):
