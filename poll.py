@@ -41,6 +41,7 @@ import api_keys
 import keypool
 import supa_sink
 import tail_learn
+import volume
 import council
 import admin_brain
 import dup_manager # [dup_manager]
@@ -57,9 +58,13 @@ log = logging.getLogger("balebot")
 STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "contest": 0, "duplicate": 0, "sent": 0, "failed": 0,
          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
          "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "table_runs": 0, "table_members": 0, "table_split": 0, "table_fallback": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
-         "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0, "ledger_dup": 0, "delivery_unknown": 0}
+         "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0, "ledger_dup": 0, "delivery_unknown": 0,
+         "norm_rate": 0, "norm_burst": 0, "norm_shadow_rate": 0, "norm_shadow_burst": 0, "norm_held": 0, "norm_held_sent": 0}
 AIC = None
 DIGEST_STORE = digest.Digest()   # مرور دوره‌ای خبرهای مهم (فقط RAM؛ digest.py)
+NORM = volume.from_settings(settings)          # نرمال‌ساز حجم (volume.py)؛ NORM_MODE=off ⇒ هیچ اثری ندارد
+HELD_STORE = digest.Digest(cap=120)            # خبرهای ردشده توسط نرمال‌ساز؛ به‌جای حذف، در «مرور فشرده» می‌آیند (فقط RAM)
+NORM_LAST = {"s": None, "info": None}          # امتیاز/وضعیتِ آخرین تصمیم (برای نگه‌داشتن در مرور و عیب‌یابی)
 ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
 SEM = {"olds": [], "c": None, "emb": None, "mem": semantic.Memory(), "cal": semantic.Calibrator(), "mode": "off", "vec": None, "top": None}   # معنایی (فقط RAM + کالیبراسیون)
 SENT_TS = deque(maxlen=300)   # زمان ارسال‌های اخیر (برای سقف ساعتی)
@@ -832,6 +837,70 @@ async def drain_deferred(bale, state, client, tmpdir):
     state.dirty = True
 
 
+def norm_gate(key, msg, now=None):
+    """نرمال‌ساز حجم (volume.py). فقط برای پیامی صدا زده می‌شود که همه‌ی مراحل دیگر «ارسال» گفته‌اند.
+    خروجی: None | 'norm_rate' | 'norm_burst'. حالت shadow فقط می‌شمارد. هر خطا ⇒ None (fail-open؛ ارسال هرگز متوقف نمی‌شود)."""
+    if settings.NORM_MODE == "off":
+        return None
+    now = now or time.time()
+    try:
+        nov, top = None, SEM.get("top")
+        if top:
+            lo, hi = SEM["cal"].thresholds()[:2]
+            if hi > lo:
+                nov = max(0.0, min(1.0, (hi - top[0]) / (hi - lo)))     # ۱ = تازه (≤ آستانه‌ی پایین)، ۰ = نزدیک به تکراری (≥ آستانه‌ی بالا)
+        imp, fu, src = GATE_IMP["v"], STORY_META.get("fu", ""), key[:6]
+        s = NORM.score(imp, nov, STORY_META.get("n", 0), fu, src, f"{key}:{getattr(msg, 'id', 0)}", now)
+        reason, info = NORM.decide(imp, s, src, now, SENT_TS, fu)
+    except Exception:                                   # noqa: BLE001
+        return None
+    NORM_LAST["s"], NORM_LAST["info"] = s, info
+    if reason and settings.NORM_MODE == "shadow":
+        STATS["norm_shadow_" + reason[5:]] += 1         # norm_shadow_rate / norm_shadow_burst: اگر روشن بود رد می‌شد
+        return None
+    return reason
+
+
+def norm_hold(text):
+    """پیامِ ردشده‌ی نرمال‌ساز حذف نمی‌شود: خلاصه‌ی یک‌جمله‌ای (بدون منبع) به مرور فشرده می‌رود."""
+    if not settings.NORM_HOLD:
+        return
+    HELD_STORE.add({"sum": STORY_META.get("sum") or "", "imp": GATE_IMP["v"], "topic": STORY_META.get("topic", ""), "score": NORM_LAST.get("s")}, text)
+    STATS["norm_held"] += 1
+
+
+async def held_tick(bale, state):
+    """مرور فشرده‌ی نگه‌داشته‌شده‌ها: هر NORM_HOLD_EVERY_H ساعت (و ≥ NORM_HOLD_MIN مورد) یک پیام؛ اگر خبر فوری در صف باشد
+    حداقل NORM_HOLD_URGENT_MIN دقیقه پس از مرور قبلی. خبرهای فوری هرگز با سقفِ تعداد بریده نمی‌شوند."""
+    if settings.NORM_MODE != "on" or not settings.NORM_HOLD or not HELD_STORE.items:
+        return
+    if time.monotonic() < OUTAGE["until"] or state.data.get("paused"):
+        return
+    now = time.time()
+    fresh = [i for i in HELD_STORE.items if now - i["t"] <= 6 * 3600]
+    urgent = [i for i in fresh if i.get("imp") == 5]
+    gap = now - state.data["alerts"].get("held_last", 0)
+    due = (urgent and gap >= settings.NORM_HOLD_URGENT_MIN * 60) or (len(fresh) >= settings.NORM_HOLD_MIN and gap >= settings.NORM_HOLD_EVERY_H * 3600)
+    if not due:
+        return
+    items = HELD_STORE.pick(now, 6, max(settings.NORM_HOLD_TOP, len(urgent)))[:25]
+    if not items:
+        return
+    text = digest.build(items, 6, settings.SIGNATURE, title="🗂 خبرهای دیگرِ این ساعت‌ها")
+    try:
+        await asyncio.to_thread(bale.send_text, settings.BALE_DESTINATION, text)
+    except Exception as exc:                                     # noqa: BLE001
+        if getattr(exc, "delivered", False) is False:
+            log.warning("Held digest send failed (%s); will retry", type(exc).__name__)
+            return
+        log.warning("Held digest delivery unconfirmed; not re-sending")
+    state.mark_alert("held_last", now)
+    state.save()
+    HELD_STORE.clear_before(now + 1)
+    SENT_TS.append(now)
+    STATS["norm_held_sent"] += 1
+
+
 def rate_limit_reason(imp, now):
     """سقف نرم ساعتی برای حفاظت از بله (۴۲۹) و کم‌کردن حجم: بالاتر از سقف فقط اهمیت ۵ (یا نامشخص نه)؛ دو برابر سقف هیچ."""
     cap = settings.MAX_PER_HOUR
@@ -1049,6 +1118,7 @@ def restore_metrics(state):
     LAT_E2E.extend(m.get("e2e") or [])
     STATS_BASE.update({k: v for k, v in (m.get("stats") or {}).items() if isinstance(v, int)})
     SENT_TS.extend(m.get("sent_ts") or [])
+    NORM.load(m.get("norm"))
     SINCE["t"] = m.get("since") or time.time()
     SEM["cal"] = semantic.Calibrator(m.get("sem_cal"))
     CAL_STORE["legacy"], CAL_STORE["all"] = m.get("sem_cal"), {k: v for k, v in (m.get("sem_cal_by_model") or {}).items() if isinstance(v, dict)}
@@ -1066,7 +1136,7 @@ def snapshot_metrics(state):
         if isinstance(v, int):
             tot[k] = tot.get(k, 0) + v
     state.data["metrics"] = {
-        "since": SINCE["t"] or time.time(), "sem_cal": SEM["cal"].b, "sem_cal_by_model": cal_snapshot(), "sent_ts": [round(t) for t in list(SENT_TS)[-200:]], "bench": BENCH, "pair": BENCH_PAIR, "e2e": list(LAT_E2E)[-300:], "stats": tot,
+        "since": SINCE["t"] or time.time(), "sem_cal": SEM["cal"].b, "sem_cal_by_model": cal_snapshot(), "sent_ts": [round(t) for t in list(SENT_TS)[-200:]], "norm": NORM.dump(), "bench": BENCH, "pair": BENCH_PAIR, "e2e": list(LAT_E2E)[-300:], "stats": tot,
         "prov": {p.name: {"calls": p.calls, "ok": p.okc, "err": p.errc, "lat": [round(x) for x in list(p.lat)[-100:]]}
                  for p in ((AIC.providers + AIC.failed) if AIC else [])},
     }
@@ -1260,7 +1330,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
             else:
                 STATS["story_unchecked_shadow"] += 1
         if reason is None:
-            reason = rate_limit_reason(GATE_IMP["v"], time.time())
+            reason = norm_gate(key, msg) or rate_limit_reason(GATE_IMP["v"], time.time())   # نرمال‌ساز حجم، بعد سقف سخت قدیمی (پشتیبان)
             _dm.step("ratecap", reason) # [dup_manager]
         if audit_wanted(reason):
             t = asyncio.create_task(audit_task(text, reason, state)); _BG.add(t); t.add_done_callback(_BG.discard)
@@ -1271,6 +1341,8 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
             # rate_cap = دفعاتِ رسیدن به سقف (چه صف‌مانده چه حذف‌شده). خط بعد بدون توضیحِ انتهایی بماند: لنگر نصاب dup_manager تطبیق کامل خط است
             STATS[reason] += 1
             _dm.finish(state, reason) # [dup_manager]
+            if reason in ("norm_rate", "norm_burst"):
+                norm_hold(text)                 # حذف نمی‌شود؛ در مرور فشرده می‌آید
             if reason == "rate_cap" and defer_enqueue(key, msg, raw, text, sig, text_only, tmpdir, GATE_IMP["v"]):
                 STATS["deferred"] += 1          # حذف نشد: در صف اولویت می‌ماند (DEFER_MODE=on)؛ رویداد نهایی بعداً ثبت می‌شود
             else:
@@ -1638,6 +1710,7 @@ async def run():
             state.save()
             try:
                 await digest_tick(bale, state)
+                await held_tick(bale, state)
             except Exception as exc:            # noqa: BLE001  (دایجست هرگز نباید حلقه‌ی اصلی را بشکند)
                 log.error("Digest tick failed: %s", type(exc).__name__)
             await dm_restore_tick(client, bale, state, entities, tmpdir, scrub) # [dup_manager]

@@ -56,6 +56,20 @@ DEFER_MODE = _get("DEFER_MODE", "off").lower()           # on = پیام مهم�
 DEFER_MIN_IMP = int(_get("DEFER_MIN_IMP", "4"))           # فقط اهمیت ≥ این مقدار در صف می‌ماند
 DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی ماندن در صف (دقیقه)؛ بعد از آن خبر کهنه است
 DEFER_MAX_QUEUE = int(_get("DEFER_MAX_QUEUE", "25"))      # گنجایش صف؛ سرریز = حذف کم‌اهمیت‌ترین
+# نرمال‌سازی حجم (volume.py): off | shadow (فقط می‌شمارد: norm_shadow_*) | on
+NORM_MODE = _get("NORM_MODE", "off").lower()
+if NORM_MODE not in ("off", "shadow", "on"):
+    NORM_MODE = "off"
+NORM_TARGET = float(_get("NORM_TARGET", "6"))              # هدف نرخ پایدار (پیام در ساعتِ شلوغ)؛ در ساعت‌های خلوت همه می‌روند
+NORM_BURST = float(_get("NORM_BURST", "4"))                # بیشترین پیام پشت‌سرهم
+NORM_HALF_LIFE_H = float(_get("NORM_HALF_LIFE_H", "1.5"))   # نیمه‌عمرِ تخمین نرخ ورودی (ساعت)
+NORM_W_NOV = float(_get("NORM_W_NOV", "0.8"))              # وزنِ «تازگی نسبت به ارسال‌شده‌ها» در امتیاز
+NORM_W_SRC = float(_get("NORM_W_SRC", "0.25"))             # وزنِ جریمه‌ی منبعِ غالب (۰ = خاموش)
+NORM_HOLD = _get("NORM_HOLD", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # ردشده‌ها به «مرور فشرده» می‌روند، حذف نمی‌شوند
+NORM_HOLD_EVERY_H = float(_get("NORM_HOLD_EVERY_H", "3"))  # فاصله‌ی مرورِ فشرده (ساعت)
+NORM_HOLD_MIN = int(_get("NORM_HOLD_MIN", "3"))            # حداقل مورد برای ارسال مرور
+NORM_HOLD_TOP = int(_get("NORM_HOLD_TOP", "8"))            # سقفِ موردها در مرور (خبرهای فوری همیشه کامل می‌آیند)
+NORM_HOLD_URGENT_MIN = int(_get("NORM_HOLD_URGENT_MIN", "10"))   # اگر خبر فوری در صف باشد، حداقل فاصله‌ی مرور (دقیقه)
 MIN_IMPORTANCE = int(_get("MIN_IMPORTANCE", "4"))   # ۱ تا ۵؛ پیام کم‌اهمیت‌تر از این ارسال نمی‌شود (۰ = خاموش)
 DEDUPE_ENGINE = _get("DEDUPE_ENGINE", "v2").lower()   # v2 = وزن IDF + لنگر مکان/عدد؛ v1 = روش قبلی
 DROP_NOT_NEWSWORTHY = _get("DROP_NOT_NEWSWORTHY", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # پیامِ «غیرخبری/بی‌ربط» به نظر تحلیل‌گر ارسال نمی‌شود

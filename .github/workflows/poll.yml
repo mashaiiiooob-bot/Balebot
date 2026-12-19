@@ -97,6 +97,17 @@ jobs:
           DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
           DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
           DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
+          NORM_MODE: ${{ vars.NORM_MODE }}
+          NORM_TARGET: ${{ vars.NORM_TARGET }}
+          NORM_BURST: ${{ vars.NORM_BURST }}
+          NORM_HALF_LIFE_H: ${{ vars.NORM_HALF_LIFE_H }}
+          NORM_W_NOV: ${{ vars.NORM_W_NOV }}
+          NORM_W_SRC: ${{ vars.NORM_W_SRC }}
+          NORM_HOLD: ${{ vars.NORM_HOLD }}
+          NORM_HOLD_EVERY_H: ${{ vars.NORM_HOLD_EVERY_H }}
+          NORM_HOLD_MIN: ${{ vars.NORM_HOLD_MIN }}
+          NORM_HOLD_TOP: ${{ vars.NORM_HOLD_TOP }}
+          NORM_HOLD_URGENT_MIN: ${{ vars.NORM_HOLD_URGENT_MIN }}
           STORY_MODE: ${{ vars.STORY_MODE || 'shadow' }}
           STORY_REPLY: ${{ vars.STORY_REPLY || 'on' }}
           STORY_SIM: ${{ vars.STORY_SIM }}

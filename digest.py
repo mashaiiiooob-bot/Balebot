@@ -42,7 +42,7 @@ class Digest:
         summ = (deco or {}).get("sum") or fallback_summary(text)
         if not summ:
             return
-        self.items.append({"t": now or time.time(), "imp": (deco or {}).get("imp"), "topic": (deco or {}).get("topic", ""), "sum": summ})
+        self.items.append({"t": now or time.time(), "imp": (deco or {}).get("imp"), "topic": (deco or {}).get("topic", ""), "sum": summ, "score": (deco or {}).get("score")})
         del self.items[:-self.cap]
 
     def due_slot(self, now_utc, hours, last_ts):
@@ -60,7 +60,7 @@ class Digest:
     def pick(self, now, window_h, top):
         """مهم‌ترین‌های پنجره (اول اهمیت، بعد تازگی)؛ خلاصه‌های تقریباً یکسان یک بار می‌آیند."""
         fresh = [i for i in self.items if now - i["t"] <= window_h * 3600]
-        fresh.sort(key=lambda i: (i["imp"] if isinstance(i["imp"], int) else 0, i["t"]), reverse=True)
+        fresh.sort(key=lambda i: (i["score"] if i.get("score") is not None else (i["imp"] if isinstance(i["imp"], int) else 0), i["t"]), reverse=True)
         seen, out = set(), []
         for i in fresh:
             k = _norm(i["sum"])[:60]
@@ -76,9 +76,9 @@ class Digest:
         self.items = [i for i in self.items if i["t"] > now]
 
 
-def build(items, hours_back, signature=""):
-    """متن دایجست. items از pick() می‌آید؛ بر اساس موضوع گروه‌بندی می‌شود (بدون موضوع: «سایر»)."""
-    lines = [f"🗞 مرور خبرهای مهم ({hours_back} ساعت اخیر)", ""]
+def build(items, hours_back, signature="", title=None):
+    """متن دایجست. items از pick() می‌آید؛ بر اساس موضوع گروه‌بندی می‌شود (بدون موضوع: «سایر»). title: عنوان دلخواه (مرور فشرده)."""
+    lines = [title or f"🗞 مرور خبرهای مهم ({hours_back} ساعت اخیر)", ""]
     groups, order = {}, []
     for i in items:
         t = i["topic"] if i["topic"] in pres.TOPICS else ""
