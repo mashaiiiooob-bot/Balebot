@@ -17,8 +17,15 @@
     ۵) NEWS  : سربرگ (نشان/موضوع/خط‌جداکننده) و تیتر بیرون کوت می‌مانند تا برجستگی‌شان حفظ شود؛ خلاصه+متن داخل کوت؛
                پانویس (هشتگ/ساعت) و امضا دوباره بیرون کوت.
     کوتِ قبلی (نوار/«> »)، بلوک کد و خط‌های خالیِ لبه هرگز دوباره پیچیده نمی‌شوند ⇒ idempotent.
+
+تلگرام (telegram_out.TelegramLane) دقیقاً همین classify/apply را به‌کار می‌برد؛ فقط «قالبِ خروجی» فرق می‌کند:
+    fmt="text" : متن ساده (بدون parse_mode). bar = نوار یونیکد؛ (md در متنِ سادهٔ تلگرام معنا ندارد و همان bar می‌شود).
+    fmt="html" : خروجیِ render.to_html / متنِ escape‌شده. bar = نوار یونیکد روی خط‌های بدنه؛ md = یک `<blockquote>` بومیِ تلگرام.
+                 بلوک‌های `<blockquote>` موجود (خلاصه/متنِ بلندِ جمع‌شونده) دست‌نخورده می‌مانند؛ تو‌در‌تو ساخته نمی‌شود.
 """
+import html as _html
 import re
+import copy
 
 import render
 
@@ -31,21 +38,45 @@ _QUOTED = ("▎", "▌", "┃", "❝", "> ", ">")
 ANALYSIS_PREFIXES = ("🗞", "🗂", "📊", "🧠")
 RAW_PREFIXES = ("🌍 نبض جهان",)
 _HEAD_STARTS = ("🔴", "🟠", "⚪", "🔄")
+_TOK = "\x01"                                                        # جای‌نگهدارِ بلوک‌های <blockquote> موجود (فقط در fmt="html")
+_TOK_RE = re.compile(_TOK + r"Q(\d+)" + _TOK)
+_BQ = re.compile(r"<blockquote\b[^>]*>.*?</blockquote>", re.S)
+_HTML_HEAD = re.compile(r"^\s*<[bi]>")                                # خط‌های سربرگِ render.to_html: بولد/ایتالیک
+_TOPIC_STARTS = tuple(render.TOPIC_EMOJI.values()) + ("📰",)
+
+
+def fit(raw, quoted, limit, measure=len, split_ok=True):
+    """کوت هرگز تعداد پیام/تکه را زیاد نمی‌کند: اگر متنِ خام در سقف جا شود ولی کوت‌شده نه، همان خام می‌رود.
+    split_ok=False (HTML): متنِ چندبخشی هم کوت نمی‌شود، چون برش وسطِ تگ پیام را خراب می‌کند."""
+    if split_ok:
+        return quoted if (measure(quoted) <= limit or measure(raw) > limit) else raw
+    return quoted if measure(quoted) <= limit else raw
 
 
 class Quote:
-    def __init__(self, mode="bar", bar="▎", short_max=160, rtl=True, signature="", kinds=KINDS, raw_prefixes=RAW_PREFIXES, analysis_prefixes=ANALYSIS_PREFIXES):
+    def __init__(self, mode="bar", bar="▎", short_max=160, rtl=True, signature="", kinds=KINDS, raw_prefixes=RAW_PREFIXES, analysis_prefixes=ANALYSIS_PREFIXES,
+                 extra_sigs=(), expand_min=0):
         self.mode = mode if mode in ("bar", "md") else "off"
         self.bar = (bar or "▎").strip() or "▎"
         self.short_max = int(short_max)
         self.rtl = bool(rtl)
         self.sig = (signature or "").strip()
+        # امضاهای قابل‌شناسایی: امضای اصلی + امضای تلگرام (TG_SIGNATURE که FanoutBale جایگزین می‌کند)
+        self.sigs = tuple(sorted({s.strip() for s in (self.sig, *extra_sigs) if s and s.strip()}, key=len, reverse=True))
+        self.expand_min = max(0, int(expand_min or 0))           # فقط md/html: بدنه‌ی بلندتر از این در تلگرام «جمع‌شونده» می‌شود؛ ۰ = هرگز
         self.kinds = tuple(kinds)
         self.raw_prefixes, self.analysis_prefixes = tuple(raw_prefixes), tuple(analysis_prefixes)
 
     # ------------------------------------------------------------------ تصمیم
-    def _has_sig(self, text):
-        return bool(self.sig) and text.rstrip().endswith(self.sig)
+    def _has_sig(self, text, sigs=None):
+        t = text.rstrip()
+        return any(t.endswith(s) for s in (self.sigs if sigs is None else sigs))
+
+    def with_mode(self, mode):
+        """همین موتور با حالتِ دیگر (مثلاً md → bar برای نسخه‌ی متنِ سادهٔ تلگرام)."""
+        q = copy.copy(self)
+        q.mode = mode if mode in ("bar", "md") else "off"
+        return q
 
     def classify(self, text, hint=None, native_reply=False):
         """نوعِ پیام. hint معتبر (kind=...) همیشه مقدم است؛ وگرنه از شکلِ متن حدس زده می‌شود."""
@@ -75,9 +106,9 @@ class Quote:
     @staticmethod
     def _is_quoted(line):
         s = line.lstrip(RLM + " ")
-        return s.startswith(_QUOTED)
+        return s.startswith(_QUOTED) or _TOK in line             # _TOK: بلوک <blockquote> بومی (فقط fmt="html")
 
-    def _wrap(self, lines):
+    def _wrap(self, lines, html=False):
         """خط‌های بدنه را کوت می‌کند: بلوک کد و خط‌های از‌قبل‌کوت‌شده دست نمی‌خورند؛ خط خالیِ میانی = نوارِ تنها (کوتِ پیوسته)."""
         body = [l for l in lines if l.strip()]
         if not body:
@@ -85,20 +116,55 @@ class Quote:
         quoted = sum(1 for l in body if self._is_quoted(l))
         if quoted / len(body) >= 0.6:
             return list(lines)                                       # از قبل کوت است؛ دوباره نمی‌پیچیم
+        if html and self.mode == "md":
+            return self._wrap_native(lines)
         pre, blank = self._prefix(self.rtl and any(_RTL.search(l) for l in body))
         out, fence = [], False
-        for l in lines:
+        for i, l in enumerate(lines):
             if l.strip().startswith("```"):
                 fence = not fence
                 out.append(l)
             elif fence:
                 out.append(l)
             elif not l.strip():
-                out.append(blank)
+                out.append(blank if not html or self._blank_inside(lines, i) else l)
             elif self._is_quoted(l):
                 out.append(l)
             else:
                 out.append(pre + l)
+        return out
+
+    def _blank_inside(self, lines, i):
+        """HTML: خط خالی فقط وقتی نوار می‌گیرد که دو سویش خطِ قابل‌کوت باشد (کنار بلوکِ <blockquote> بومی نوارِ تنها نمی‌گذاریم)."""
+        prev = next((l for l in reversed(lines[:i]) if l.strip()), "")
+        nxt = next((l for l in lines[i + 1:] if l.strip()), "")
+        return bool(prev) and bool(nxt) and not self._is_quoted(prev) and not self._is_quoted(nxt)
+
+    def _wrap_native(self, lines):
+        """HTML + md: هر رشته‌ی پیوسته از خط‌های بدنه در یک `<blockquote>` بومیِ تلگرام؛ بلوک‌های موجود جدا می‌مانند (تو‌در‌تو ممنوع)."""
+        out, run = [], []
+
+        def flush():
+            i, j = 0, len(run)
+            while i < j and not run[i].strip():
+                i += 1
+            while j > i and not run[j - 1].strip():
+                j -= 1
+            out.extend(run[:i])
+            if j > i:
+                core = "\n".join(run[i:j])
+                tag = "<blockquote expandable>" if self.expand_min and len(_html.unescape(core)) >= self.expand_min else "<blockquote>"
+                out.append(tag + core + "</blockquote>")
+            out.extend(run[j:])
+            run.clear()
+
+        for l in lines:
+            if _TOK in l or self._is_quoted(l):
+                flush()
+                out.append(l)
+            else:
+                run.append(l)
+        flush()
         return out
 
     @staticmethod
@@ -113,31 +179,49 @@ class Quote:
                 start = None
         return out
 
-    def _split_sig(self, text):
+    def _split_sig(self, text, sigs=None):
         """(متن بدون امضا، امضا). امضا فقط وقتی جداست (ابتدای خط) شناخته می‌شود."""
         t = text.rstrip()
-        if self.sig and t.endswith(self.sig):
-            main = t[: -len(self.sig)]
-            if not main or main.endswith("\n"):
-                return main.rstrip("\n"), self.sig
+        for sig in (self.sigs if sigs is None else sigs):
+            if t.endswith(sig):
+                main = t[: -len(sig)]
+                if not main or main.endswith("\n"):
+                    return main.rstrip("\n"), sig
         return text, ""
 
     # ------------------------------------------------------------------ اعمال
-    def apply(self, text, kind, native_reply=False):
-        """متنِ نهایی با کوت. هر خطا/ابهام ⇒ همان متن (کوت هرگز ارسال را خراب نمی‌کند)."""
+    def apply(self, text, kind, native_reply=False, fmt="text"):
+        """متنِ نهایی با کوت. هر خطا/ابهام ⇒ همان متن (کوت هرگز ارسال را خراب نمی‌کند).
+        fmt="html": ورودی خروجیِ render.to_html (یا متنِ escape‌شده) است؛ تگ‌ها سالم می‌مانند."""
         if self.mode == "off" or not text or kind not in self.kinds:
             return text
         try:
-            return self._apply(text, kind, native_reply)
+            return self._apply(text, kind, native_reply, fmt == "html")
         except Exception:                                           # noqa: BLE001
             return text
 
-    def _apply(self, text, kind, native_reply):
+    def _apply(self, text, kind, native_reply, html=False):
         if kind in (NEWS, UPDATE) and native_reply:
             return text                                              # ریپلای واقعی خودش نقل است؛ کوتِ تو‌در‌تو نمی‌سازیم
-        if kind == SYSTEM and len(text) <= self.short_max and text.count("\n") <= 2 and not self._has_sig(text):
-            return "\n".join(self._wrap(text.split("\n")))          # سبک: فقط یک نوار؛ بدون سربرگ/پانویس
-        main, sig = self._split_sig(text)
+        if not html:
+            return self._apply_core(text, kind, False)
+        if _TOK in text:
+            return text
+        held = []
+
+        def hold(m):
+            held.append(m.group(0))
+            return "%sQ%d%s" % (_TOK, len(held) - 1, _TOK)
+
+        marked = _BQ.sub(hold, text)                                 # بلوک‌های <blockquote> موجود = یک خطِ دست‌نخورده
+        res = self._apply_core(marked, kind, True)
+        return text if res == marked else _TOK_RE.sub(lambda m: held[int(m.group(1))], res)
+
+    def _apply_core(self, text, kind, html):
+        sigs = tuple(_html.escape(s, quote=False) for s in self.sigs) if html else None
+        if kind == SYSTEM and len(text) <= self.short_max and text.count("\n") <= 2 and not self._has_sig(text, sigs):
+            return "\n".join(self._wrap(text.split("\n"), html))   # سبک: فقط یک نوار؛ بدون سربرگ/پانویس
+        main, sig = self._split_sig(text, sigs)
         lines = main.split("\n")
         paras = self._paragraphs(lines)
         if not paras:
@@ -149,7 +233,11 @@ class Quote:
                 head_end = first[1]                                  # خط عنوانِ مرور/گزارش بیرون می‌ماند
         else:
             block = lines[first[0]:first[1]]
-            if any(render.RULE in l for l in block) or (len(block) <= 2 and block[0].lstrip(RLM + "* ").startswith(_HEAD_STARTS) and len(paras) > 1):
+            if html:
+                is_head = len(paras) > 1 and len(block) <= 3 and all(self._html_head_line(l) for l in block)
+            else:
+                is_head = any(render.RULE in l for l in block) or (len(block) <= 2 and block[0].lstrip(RLM + "* ").startswith(_HEAD_STARTS) and len(paras) > 1)
+            if is_head:
                 head_end = first[1]                                  # سربرگ (نشان/موضوع/خط‌جداکننده/یادداشت/تیتر)
             foot = " ".join(lines[last[0]:last[1]]).strip()
             if len(paras) > (2 if head_end else 1) and last[1] - last[0] == 1 and ("#" in foot or "🕐" in foot) and _FOOT.match(foot):
@@ -163,20 +251,26 @@ class Quote:
         if b0 >= b1:
             return text
         body, keep_title = lines[b0:b1], []
-        has_title = any(l.lstrip(RLM + " ").startswith(("▌", "*")) for l in lines[: head_end or 0])
+        has_title = head_end is not None if html else any(l.lstrip(RLM + " ").startswith(("▌", "*")) for l in lines[: head_end or 0])   # HTML: تیتر را render.to_html همان‌جا ساخته
         if kind == NEWS and not has_title and not body[0].lstrip().startswith("📝"):
             title, rest = render.split_title("\n".join(body))        # تیترِ خودِ متن (RICH_TITLE خاموش) بیرون از کوت می‌ماند
             if title and rest:
                 keep_title, body = [body[0], ""], rest.split("\n")
-        res = "\n".join(lines[:b0] + keep_title + self._wrap(body) + lines[b1:])
+        res = "\n".join(lines[:b0] + keep_title + self._wrap(body, html) + lines[b1:])
         return res + "\n\n" + sig if sig else res
 
+    @staticmethod
+    def _html_head_line(line):
+        """خطِ سربرگِ render.to_html: «<b>نشان</b> ┃ موضوع»، «<i>یادداشت</i>»، «<b>تیتر</b>» یا فقط «🏛 موضوع»."""
+        return bool(_HTML_HEAD.match(line)) or (len(line) <= 30 and line.lstrip(RLM + " ").startswith(_TOPIC_STARTS))
 
-def from_settings(st):
-    """نمونه‌ی موتور از تنظیمات جاری؛ QUOTE_MODE=off ⇒ None (هیچ اثری ندارد). هر بار خوانده می‌شود تا تست/اجرای زنده با تنظیم روز هماهنگ بماند."""
+
+def from_settings(st, extra_sigs=()):
+    """نمونه‌ی موتور از تنظیمات جاری؛ QUOTE_MODE=off ⇒ None (هیچ اثری ندارد). هر بار خوانده می‌شود تا تست/اجرای زنده با تنظیم روز هماهنگ بماند.
+    QUOTE_MODE بین بله و تلگرام مشترک است. extra_sigs: امضاهای دیگری که متن ممکن است با آن‌ها تمام شود (مثلاً TG_SIGNATURE)."""
     mode = str(getattr(st, "QUOTE_MODE", "off") or "off").lower()
     if mode not in ("bar", "md"):
         return None
     kinds = tuple(k for k in (x.strip() for x in str(getattr(st, "QUOTE_KINDS", "") or "").split(",")) if k in KINDS) or KINDS
     return Quote(mode=mode, bar=getattr(st, "QUOTE_BAR", "▎"), short_max=getattr(st, "QUOTE_SHORT_MAX", 160), rtl=getattr(st, "QUOTE_RTL", True),
-                 signature=getattr(st, "SIGNATURE", ""), kinds=kinds)
+                 signature=getattr(st, "SIGNATURE", ""), kinds=kinds, extra_sigs=tuple(extra_sigs or ()), expand_min=getattr(st, "RICH_QUOTE_MIN", 0))

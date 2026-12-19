@@ -21,10 +21,13 @@ import time
 
 import requests
 
-from bale_client import split_text
+from bale_client import split_text, valid_message_id
+import quote
 import render
 import reactions
+import settings
 
+TEXT_LIMIT = 4096
 CAPTION_LIMIT = 1024
 _METHOD = {"photo": ("sendPhoto", "photo"), "video": ("sendVideo", "video"),
            "audio": ("sendAudio", "audio"), "document": ("sendDocument", "document")}
@@ -166,6 +169,7 @@ class TelegramLane:
         self._style_bad = 0             # رد شدنِ «رنگ دکمه‌ها» توسط تلگرام؛ سه بار = دکمه‌ها بی‌رنگ می‌روند (نه حذف دکمه)
         self.ref_ids = collections.OrderedDict()   # شناسه‌ی داخلی پست -> message_id در تلگرام (برای ریپلای ماجرا)؛ فقط RAM
         self.on_published = None        # قلاب اختیاری: (نتیجه‌ی API تلگرام، متن/کپشن) بعد از هر ارسال موفق؛ خطایش ارسال را مختل نمی‌کند
+        self.quote_sigs = ()            # امضاهای قابل‌شناسایی برای Smart Quote (بله/تلگرام)؛ FanoutBale پر می‌کند
 
     @classmethod
     def from_env(cls, state):
@@ -197,10 +201,10 @@ class TelegramLane:
             pass
         return True
 
-    def submit_text(self, text, html=None, topic="", ref="", reply_ref=""):
-        return self._submit(_key("t", text), {"type": "text", "text": text, "html": html, "topic": topic or "", "ref": ref, "reply_ref": reply_ref})      # کلید همیشه از متن ساده است (ضدتکرار مثل قبل)
+    def submit_text(self, text, html=None, topic="", ref="", reply_ref="", qkind=""):
+        return self._submit(_key("t", text), {"type": "text", "text": text, "html": html, "topic": topic or "", "ref": ref, "reply_ref": reply_ref, "qkind": qkind or ""})      # کلید همیشه از متن ساده است (ضدتکرار مثل قبل)
 
-    def submit_media(self, path, caption, kind, html=None, topic="", ref="", reply_ref=""):
+    def submit_media(self, path, caption, kind, html=None, topic="", ref="", reply_ref="", qkind=""):
         key = _key("m", _file_hash(path), caption or "", kind)
         with self._lock:
             if key in self.seen or key in self._pending:
@@ -208,7 +212,7 @@ class TelegramLane:
                 return False
         dst = os.path.join(self._tmp, key + os.path.splitext(path)[1][:8])
         shutil.copyfile(path, dst)             # فایل اصلی بلافاصله پس از ارسال بله پاک می‌شود؛ کپی خودمان را داریم
-        ok = self._submit(key, {"type": "media", "path": dst, "caption": caption or "", "kind": kind, "html": html, "topic": topic or "", "ref": ref, "reply_ref": reply_ref})
+        ok = self._submit(key, {"type": "media", "path": dst, "caption": caption or "", "kind": kind, "html": html, "topic": topic or "", "ref": ref, "reply_ref": reply_ref, "qkind": qkind or ""})
         if not ok:
             self._cleanup({"path": dst})
         return ok
@@ -228,21 +232,63 @@ class TelegramLane:
         mk = self.buttons.markup(topic=(item or {}).get("topic", ""))
         return reactions.strip_style(mk) if (mk and self._style_bad >= 3) else mk
 
+    def _quote(self):
+        """موتور کوتِ مشترک با بله (quote.py، همان QUOTE_MODE)؛ QUOTE_MODE=off یا هر خطا ⇒ None (رفتار قبلی بدون هیچ تغییر)."""
+        try:
+            return quote.from_settings(settings, extra_sigs=self.quote_sigs)
+        except Exception:           # noqa: BLE001
+            self.counters["quote_errors"] += 1
+            return None
+
+    @staticmethod
+    def _fit_html(raw, quoted, limit, media):
+        """HTML هرگز تعداد پیام/تکه را زیاد نمی‌کند و چندبخشی کوت نمی‌شود (برشِ وسطِ تگ پیام را خراب می‌کند)."""
+        return quote.fit(raw, quoted, limit, render.visible_len if media else len, split_ok=False)
+
+    def _compose(self, item):
+        """(متنِ ساده، HTML یا None، شناسه‌ی ریپلای واقعی یا None) برای ارسالِ همین آیتم؛ متن/HTML خامِ آیتم (کلید ضدتکرار، قلاب نظر) هرگز تغییر نمی‌کند.
+        - ریپلای واقعی فقط با شناسه‌ی معتبرِ پیامِ قبلی (عدد صحیح مثبتِ ثبت‌شده از جواب خودِ تلگرام).
+        - classify/apply همان موتورِ بله است. متنِ ساده همیشه «نوار» می‌گیرد؛ HTML: bar = نوار، md = <blockquote> بومی.
+        - html_bad (ردِ HTML توسط تلگرام) = فقط نسخه‌ی متنیِ کوت‌شده می‌رود."""
+        media = item.get("type") == "media"
+        text = (item.get("caption") if media else item.get("text")) or ""
+        html = None if item.get("html_bad") else item.get("html")
+        rid = valid_message_id(self.ref_ids.get(item.get("reply_ref") or ""))
+        q = self._quote()
+        if q is None or not text.strip():
+            return text, html, rid
+        limit = CAPTION_LIMIT if media else TEXT_LIMIT
+        try:
+            native = rid is not None
+            kind = q.classify(text, item.get("qkind") or None, native)
+            qtext = quote.fit(text, q.with_mode("bar").apply(text, kind, native), limit)
+            qhtml = None
+            if html:
+                qhtml = self._fit_html(html, q.apply(html, kind, native, fmt="html"), limit, media)
+            elif q.mode == "md" and not item.get("html_bad"):     # RICH_MODE خاموش ولی md: متن escape می‌شود و بلوکِ بومی می‌گیرد
+                esc = _esc(text)
+                cand = self._fit_html(esc, q.apply(esc, kind, native, fmt="html"), limit, media)
+                qhtml = cand if cand != esc else None
+            return qtext, qhtml, rid
+        except Exception:           # noqa: BLE001  کوت هرگز ارسال را خراب نمی‌کند
+            self.counters["quote_errors"] += 1
+            return text, html, rid
+
     def _send_once(self, item, mk):
         kw = {"markup": mk} if mk else {}                     # بدون دکمه: امضای قبلی بات (و بات‌های آزمایشی) دست‌نخورده
-        html = item.get("html")                               # رندر غنی (RICH_MODE)؛ نبودنش = دقیقاً رفتار قبلی
+        text, html, rid = self._compose(item)                 # Smart Quote؛ QUOTE_MODE=off = همان متن/HTMLِ آیتم (رفتار قبلی)
         if html and item["type"] == "media" and render.visible_len(html) > CAPTION_LIMIT:
             html = None                                       # کپشن HTML از سقف می‌گذرد: همان نسخه‌ی ساده
+        item["html_used"] = bool(html)                        # HTMLِ ساخته‌شده توسط کوت (md بدون RICH) هم باید فالبک متنی داشته باشد
         if html:
             kw["parse_mode"] = "HTML"
-        rid = self.ref_ids.get(item.get("reply_ref") or "")
         if rid:
             kw["reply_to"] = rid
         try:
             if item["type"] == "text":
-                item["res"] = self.bot.send_text(self.chat, html or item["text"], **kw)
+                item["res"] = self.bot.send_text(self.chat, html or text, **kw)
             else:
-                item["res"] = self.bot.send_media(self.chat, item["path"], html or item["caption"], item["kind"], **kw)
+                item["res"] = self.bot.send_media(self.chat, item["path"], html or text, item["kind"], **kw)
             return None
         except TgError as exc:
             return exc
@@ -252,10 +298,11 @@ class TelegramLane:
     def _send(self, item):
         mk = self._markup(item)
         err = self._send_once(item, mk)
-        if err is not None and item.get("html") and err.status == 400 and getattr(err, "kind", "") not in ("chat", "too_large"):
+        if err is not None and (item.get("html") or item.get("html_used")) and err.status == 400 and getattr(err, "kind", "") not in ("chat", "too_large"):
             # ۴۰۰ یعنی قطعاً نرفته؛ شاید HTML رد شده: همان پست به‌صورت متن ساده می‌رود تا خبر از دست نرود
             self.counters["html_rejected"] += 1
             item["html"] = None
+            item["html_bad"] = True                           # Smart Quote هم دیگر HTML نمی‌سازد؛ نسخه‌ی متنیِ کوت‌شده می‌رود
             err = self._send_once(item, mk)
         if err is not None and mk and err.status == 400 and getattr(err, "kind", "") not in ("chat", "too_large") and reactions.has_style(mk):
             # ۴۰۰ یعنی قطعاً نرفته؛ شاید رنگ دکمه‌ها رد شده: اول همان دکمه‌ها بی‌رنگ، تا دکمه‌ها (و خبر) از دست نروند
@@ -272,7 +319,7 @@ class TelegramLane:
 
     def _note_ref(self, item):
         ref, res = item.get("ref"), item.get("res")
-        mid = res.get("message_id") if isinstance(res, dict) else None
+        mid = valid_message_id(res.get("message_id") if isinstance(res, dict) else None)     # ریپلای بعدی فقط به شناسه‌ی معتبر
         if ref and mid:
             self.ref_ids[ref] = mid
             while len(self.ref_ids) > 500:
@@ -389,6 +436,10 @@ class FanoutBale:
     def __init__(self, real, lane, main_chat, signature="", tg_signature=""):
         self.real, self.lane, self.main = real, lane, str(main_chat)
         self.sig, self.tg_sig = signature, tg_signature
+        try:                                                      # Smart Quote: امضا (بله یا تلگرام) از بدنه جدا شناخته شود
+            self.lane.quote_sigs = tuple(x for x in (signature, tg_signature) if x)
+        except Exception:           # noqa: BLE001
+            pass
 
     def _tg(self, text):
         if self.tg_sig and self.sig and text.endswith(self.sig):
@@ -432,16 +483,18 @@ class FanoutBale:
         html, kw = self._split_rich(kw)
         topic = kw.pop("tg_topic", "")
         lane_kw, kw = self._split_story(kw)                           # فقط برای مسیر تلگرام (انتخاب مجموعه‌ی واکنش)؛ به بله نمی‌رود
+        qkind = kw.get("kind")                                        # راهنمای نوعِ Smart Quote (به بله هم می‌رسد)
         if str(chat_id) == self.main:
-            self._safe(self.lane.submit_text, self._tg(text), *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}), **lane_kw)   # بدون موضوع: امضای قبلیِ lane دست‌نخورده
+            self._safe(self.lane.submit_text, self._tg(text), *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}), **({"qkind": qkind} if qkind else {}), **lane_kw)   # بدون موضوع: امضای قبلیِ lane دست‌نخورده
         return self.real.send_text(chat_id, text, **kw)          # kw (مثل silent=True) فقط وقتی داده شده به بله می‌رسد
 
     def send_media(self, chat_id, path, caption, media_type, **kw):
         html, kw = self._split_rich(kw)
         topic = kw.pop("tg_topic", "")
         lane_kw, kw = self._split_story(kw)
+        qkind = kw.get("kind")
         if str(chat_id) == self.main:
-            self._safe(self.lane.submit_media, path, self._tg(caption or ""), media_type, *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}), **lane_kw)
+            self._safe(self.lane.submit_media, path, self._tg(caption or ""), media_type, *([self._tg_html(html)] if html else []), **({"topic": topic} if topic else {}), **({"qkind": qkind} if qkind else {}), **lane_kw)
         return self.real.send_media(chat_id, path, caption, media_type, **kw)
 
     def __getattr__(self, name):
@@ -449,3 +502,4 @@ class FanoutBale:
 # rich-render:v1
 # story-thread:v1
 # btn-colors:v1
+# smart-quote-tg:v1

@@ -177,7 +177,7 @@ class BaleClient:
     @staticmethod
     def _fit(raw, quoted, limit):
         """کوت هرگز تعداد پیام/تکه را زیاد نمی‌کند: اگر متنِ خام در سقف جا شود ولی کوت‌شده نه، همان خام می‌رود."""
-        return quoted if (len(quoted) <= limit or len(raw) > limit) else raw
+        return quote.fit(raw, quoted, limit)                  # منطق مشترک با تلگرام (quote.fit)
 
     def pin_message(self, chat_id, message_id):
         return self._post("pinChatMessage", {"chat_id": chat_id, "message_id": message_id})
