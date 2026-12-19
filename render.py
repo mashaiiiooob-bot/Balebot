@@ -124,6 +124,11 @@ def build_post(text, deco, cfg, now_utc=None):
 
 
 def _join(blocks):
+    """بلوک‌های غیرخالی را با دقیقاً یک خط خالی (\\n\\n) به هم می‌چسباند.
+
+    HEADER_GAP: سربرگِ موضوع/دسته (مثل «🟠 مهم ┃ 🪖 نظامی») در هر سه خروجی (plain/html/md) همیشه بلوکِ اولِ جداگانه است؛
+    پس بین آن و تیتر/متن دقیقاً یک خط خالی می‌افتد، هرگز بیشتر و هرگز کمتر. اگر سربرگی نباشد (نشان و موضوع خاموش) خط خالیِ اول ساخته نمی‌شود.
+    """
     return "\n\n".join(b for b in blocks if b)
 
 
@@ -131,27 +136,26 @@ def to_plain(p):
     """فقط یونیکد؛ روی بله و تلگرام بدون هیچ پارامتر اضافه کار می‌کند."""
     hdr = SEP.join(x for x in (p.head, p.topic) if x)
     top = []
-    if hdr:
-        top += [hdr, RULE]
     if p.note:
         top.append(p.note)
     if p.title:
         top.append("▌ " + p.title)
     foot = SEP.join(x for x in (p.tag, p.stamp) if x)
-    return _join(["\n".join(top), "📝 " + p.summary if p.summary else "", p.body, foot, p.signature])
+    # سربرگ (خط موضوع + خط‌جداکننده‌اش) همیشه بلوکِ مستقل است؛ _join دقیقاً یک خط خالی پس از آن می‌گذارد (HEADER_GAP)
+    return _join(["\n".join((hdr, RULE)) if hdr else "", "\n".join(top), "📝 " + p.summary if p.summary else "", p.body, foot, p.signature])
 
 
 def to_html(p, quote_min=600):
     """HTML تلگرام: هدر و تیتر بولد، خلاصه در کوت، متنِ بلند در کوتِ جمع‌شونده."""
     e = lambda s: _html.escape(s, quote=False)       # noqa: E731
     hdr = SEP.join(x for x in ("<b>%s</b>" % e(p.head) if p.head else "", e(p.topic)) if x)
-    top = "\n".join(x for x in (hdr, "<i>%s</i>" % e(p.note) if p.note else "", "<b>%s</b>" % e(p.title) if p.title else "") if x)
+    top = "\n".join(x for x in ("<i>%s</i>" % e(p.note) if p.note else "", "<b>%s</b>" % e(p.title) if p.title else "") if x)
     if p.body:
         body = "<blockquote expandable>%s</blockquote>" % e(p.body) if quote_min and len(p.body) >= quote_min else e(p.body)
     else:
         body = ""
     foot = SEP.join(x for x in (e(p.tag), e(p.stamp)) if x)
-    return _join([top, "<blockquote>📝 %s</blockquote>" % e(p.summary) if p.summary else "", body, foot, e(p.signature)])
+    return _join([hdr, top, "<blockquote>📝 %s</blockquote>" % e(p.summary) if p.summary else "", body, foot, e(p.signature)])
 
 
 def _md(s):
@@ -163,14 +167,12 @@ def to_md(p):
     """مارک‌داون ساده‌ی بله (فقط بولدِ هدر و تیتر). فقط پس از آزمون probe_bale.py روشن شود."""
     hdr = SEP.join(x for x in ("*%s*" % _md(p.head) if p.head else "", _md(p.topic)) if x)
     top = []
-    if hdr:
-        top += [hdr, RULE]
     if p.note:
         top.append(_md(p.note))
     if p.title:
         top.append("*%s*" % _md(p.title))
     foot = SEP.join(x for x in (_md(p.tag), _md(p.stamp)) if x)
-    return _join(["\n".join(top), "📝 " + _md(p.summary) if p.summary else "", _md(p.body), foot, p.signature])
+    return _join(["\n".join((hdr, RULE)) if hdr else "", "\n".join(top), "📝 " + _md(p.summary) if p.summary else "", _md(p.body), foot, p.signature])
 
 
 def bale_markup(cfg):

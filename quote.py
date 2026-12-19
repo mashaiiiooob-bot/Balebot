@@ -239,6 +239,8 @@ class Quote:
                 is_head = any(render.RULE in l for l in block) or (len(block) <= 2 and block[0].lstrip(RLM + "* ").startswith(_HEAD_STARTS) and len(paras) > 1)
             if is_head:
                 head_end = first[1]                                  # سربرگ (نشان/موضوع/خط‌جداکننده/یادداشت/تیتر)
+                if len(paras) > 1 and self._note_title_block(lines[paras[1][0]:paras[1][1]], html, any(render.RULE in l for l in block)):
+                    head_end = paras[1][1]                           # HEADER_GAP: بعد از خطِ سربرگ یک خط خالی می‌آید؛ یادداشت/تیتر هنوز جزو سربرگ است
             foot = " ".join(lines[last[0]:last[1]]).strip()
             if len(paras) > (2 if head_end else 1) and last[1] - last[0] == 1 and ("#" in foot or "🕐" in foot) and _FOOT.match(foot):
                 foot_start = last[0]                                 # پانویس: هشتگ/ساعت
@@ -258,6 +260,13 @@ class Quote:
                 keep_title, body = [body[0], ""], rest.split("\n")
         res = "\n".join(lines[:b0] + keep_title + self._wrap(body, html) + lines[b1:])
         return res + "\n\n" + sig if sig else res
+
+    @staticmethod
+    def _note_title_block(block, html, rich):
+        """بلوکِ دومِ رندر غنی (بعد از خط خالیِ سربرگ): فقط یادداشت «↩️ …» و/یا تیتر («▌ …»، «*…*» یا <b>/<i>)؛ هر خطِ دیگر = متن."""
+        if html:
+            return all(_HTML_HEAD.match(l) for l in block)
+        return rich and all(l.lstrip(RLM + " ").startswith(("▌", "↩️", "*")) for l in block)
 
     @staticmethod
     def _html_head_line(line):

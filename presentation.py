@@ -63,7 +63,7 @@ def decorate(text, deco, *, badge_on=False, story_on=False, topic_on=False, tldr
     summ = deco.get("sum") or ""
     if tldr_min and len(text) >= tldr_min and summ and summ not in text:
         out.append("📝 " + summ)
-    body = "\n".join(out)
+    body = "\n\n".join(out)                         # سربرگ (نشان/تحول تازه) و خلاصه: دقیقاً یک خط خالی بینشان (HEADER_GAP)
     if body:
         text = body + "\n\n" + text
     if topic_on:

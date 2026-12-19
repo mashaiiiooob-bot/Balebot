@@ -311,3 +311,83 @@ if __name__ == "__main__":                                  # اجرای بدو�
         if name.startswith("test_") and callable(fn):
             fn(); n += 1
     print(f"{n} tests passed")
+
+
+# ------------------------------------------------------------------ HEADER_GAP: بعد از سربرگ دقیقاً یک خط خالی
+def _gap_variants():
+    """(نام، متن، deco، cfg) برای ترکیب‌های مختلفِ سربرگ/یادداشت/تیتر/خلاصه/متن."""
+    short = "یک خط خبر بدون تیتر جدا"
+    return [
+        ("full", TEXT, DECO, cfg()),
+        ("badge_only", TEXT, {"imp": 4}, cfg(TOPIC_TAGS=False, STORY_LABEL=False, TLDR_MIN_CHARS=0)),
+        ("topic_only", TEXT, {"topic": "military"}, cfg(BADGE=False, TLDR_MIN_CHARS=0)),
+        ("no_title", short, DECO, cfg(RICH_TITLE="off")),
+        ("ai_title", short, {**DECO, "title": "تشدید حملات ایران در پی ناکامی در رفع محاصره آمریکا"}, cfg(RICH_TITLE="ai")),
+        ("long_body", LONG, DECO, cfg()),
+        ("no_stamp_no_sig", TEXT, DECO, cfg(RICH_STAMP=False, SIGNATURE="")),
+    ]
+
+
+def _render_all(text, deco, c):
+    post = render.build_post(text, {**deco, "reply_note": deco.get("reply_note", "")}, c, NOW)
+    return {"plain": render.to_plain(post), "html": render.to_html(post, 0), "md": render.to_md(post)}, post
+
+
+def test_header_gap_exactly_one_blank_line_everywhere():
+    for name, text, deco, c in _gap_variants():
+        outs, post = _render_all(text, deco, c)
+        for fmt, msg in outs.items():
+            assert "\n\n\n" not in msg, (name, fmt)                     # هیچ‌جا خط خالیِ اضافه نیست
+            assert msg == msg.strip(), (name, fmt)                      # خط خالیِ ابتدا/انتها ندارد
+            if not (post.head or post.topic):
+                assert not msg.startswith("\n"), (name, fmt)
+                continue
+            lines = msg.split("\n")
+            hdr_end = 2 if fmt != "html" else 1                         # plain/md: خط سربرگ + خط‌جداکننده؛ html: فقط خط سربرگ
+            if fmt != "html":
+                assert render.RULE in lines[1], (name, fmt)
+            assert len(lines) > hdr_end and lines[hdr_end] == "", (name, fmt, lines[:4])    # دقیقاً یک خط خالی بعد از سربرگ
+            assert len(lines) > hdr_end + 1 and lines[hdr_end + 1].strip() != "", (name, fmt)   # و بعدش محتواست، نه خط خالیِ دوم
+
+
+def test_header_gap_matches_requested_example_html():
+    deco = {"imp": 4, "topic": "military", "title": "🌐 تشدید حملات ایران در پی ناکامی در رفع محاصره آمریکا"}
+    c = cfg(STORY_LABEL=False, TLDR_MIN_CHARS=0, RICH_TITLE="ai", RICH_STAMP=False, TOPIC_TAGS=True, SIGNATURE="")
+    r = render.for_poll("متن کامل خبر اینجا قرار می‌گیرد", deco, c, NOW)
+    html = r["extra"]["tg_html"]
+    assert html.startswith("<b>🟠 مهم</b> ┃ 🪖 نظامی\n\n<b>🌐 تشدید حملات ایران در پی ناکامی در رفع محاصره آمریکا</b>\n\n")
+    assert r["plain"].startswith("🟠 مهم ┃ 🪖 نظامی\n" + render.RULE + "\n\n▌ 🌐 تشدید حملات")
+
+
+def test_header_gap_story_note_stays_with_title():
+    c = cfg()
+    post = render.build_post(TEXT, {**DECO, "reply_note": "↩️ ادامه‌ی خبر ساعت ۱۴:۱۰"}, c, NOW)
+    for msg in (render.to_plain(post), render.to_html(post, 0), render.to_md(post)):
+        assert "\n\n\n" not in msg
+        head, rest = msg.split("\n\n", 1)
+        assert "↩️" not in head and rest.startswith(("↩️", "<i>↩️"))        # یادداشت و تیتر بعد از خط خالی، با هم
+
+
+def test_header_gap_legacy_decorate_and_no_header():
+    import presentation
+    t = presentation.decorate("متن " * 30, {"imp": 5, "sum": "خلاصه", "fu": "", "of": 0}, badge_on=True, tldr_min=10)
+    assert t.startswith("🔴 فوری\n\n📝 خلاصه\n\n") and "\n\n\n" not in t
+    # بدون سربرگ، هیچ خط خالیِ ابتدایی ساخته نمی‌شود
+    r = render.for_poll(TEXT, {}, cfg(BADGE=False, TOPIC_TAGS=False, STORY_LABEL=False, TLDR_MIN_CHARS=0, RICH_STAMP=False, SIGNATURE=""), NOW)
+    assert not r["plain"].startswith("\n") and r["plain"].startswith("▌ ")
+
+
+def test_header_gap_survives_smart_quote_and_keeps_title_outside():
+    import quote
+    st = NS(QUOTE_MODE="bar", QUOTE_KINDS="news", QUOTE_BAR="▎", QUOTE_SHORT_MAX=160, QUOTE_RTL=True, SIGNATURE=SIG, RICH_QUOTE_MIN=0)
+    eng = quote.from_settings(st)
+    long_text = TEXT + "\nجمله‌ی دیگری از متن خبر.\n\nپاراگراف دوم خبر که ادامه می‌دهد."
+    r = render.for_poll(long_text, DECO, cfg(), NOW)
+    out = eng.apply(r["plain"], "news")
+    head, rest = out.split("\n\n", 1)
+    assert head == "🔴 فوری · 🔄 تحول تازه ┃ 🪖 نظامی\n" + render.RULE and "▎" not in head
+    assert rest.startswith("▌ حمله به پایگاه نظامی گزارش شد\n\n"), rest[:80]            # تیتر بیرون از کوت می‌ماند
+    assert "\n\n\n" not in out
+    h = eng.apply(r["extra"]["tg_html"], "news", fmt="html")
+    assert h.startswith("<b>🔴 فوری · 🔄 تحول تازه</b> ┃ 🪖 نظامی\n\n<b>حمله به پایگاه نظامی گزارش شد</b>\n\n")
+    assert "▎" not in h.split("\n\n")[1]
