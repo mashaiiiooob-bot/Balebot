@@ -97,6 +97,11 @@ jobs:
           DEFER_MIN_IMP: ${{ vars.DEFER_MIN_IMP }}
           DEFER_MAX_MIN: ${{ vars.DEFER_MAX_MIN }}
           DEFER_MAX_QUEUE: ${{ vars.DEFER_MAX_QUEUE }}
+          QUOTE_MODE: ${{ vars.QUOTE_MODE || 'bar' }}
+          QUOTE_BAR: ${{ vars.QUOTE_BAR }}
+          QUOTE_SHORT_MAX: ${{ vars.QUOTE_SHORT_MAX }}
+          QUOTE_RTL: ${{ vars.QUOTE_RTL }}
+          QUOTE_KINDS: ${{ vars.QUOTE_KINDS }}
           NORM_MODE: ${{ vars.NORM_MODE }}
           NORM_TARGET: ${{ vars.NORM_TARGET }}
           NORM_BURST: ${{ vars.NORM_BURST }}

@@ -56,6 +56,15 @@ DEFER_MODE = _get("DEFER_MODE", "off").lower()           # on = پیام مهم�
 DEFER_MIN_IMP = int(_get("DEFER_MIN_IMP", "4"))           # فقط اهمیت ≥ این مقدار در صف می‌ماند
 DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی ماندن در صف (دقیقه)؛ بعد از آن خبر کهنه است
 DEFER_MAX_QUEUE = int(_get("DEFER_MAX_QUEUE", "25"))      # گنجایش صف؛ سرریز = حذف کم‌اهمیت‌ترین
+# موتور هوشمند کوت (quote.py، در لایه‌ی تحویل بله): off | bar (نوار یونیکد؛ امن، بدون parse_mode) | md (خطوط «> »؛ فقط پس از آزمون probe_bale.py)
+# پیش‌فرضِ کد off است (مثل RICH_MODE)؛ workflow آن را `bar` می‌گذارد. ریپلای واقعی بله (reply_to_message_id) مستقل از این کلید و همیشه فعال است.
+QUOTE_MODE = _get("QUOTE_MODE", "off").lower()
+if QUOTE_MODE not in ("off", "bar", "md"):
+    QUOTE_MODE = "off"
+QUOTE_BAR = _get("QUOTE_BAR", "▎")                          # نویسه‌ی نوار کوت
+QUOTE_SHORT_MAX = int(_get("QUOTE_SHORT_MAX", "160"))       # پیامِ بدون امضا تا این طول = «کوتاه/سیستمی» (کوتِ سبک)
+QUOTE_RTL = _get("QUOTE_RTL", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # نوار همیشه سمت راستِ متن فارسی
+QUOTE_KINDS = _get("QUOTE_KINDS", "news,update,analysis,system")   # نوع‌هایی که کوت می‌شوند
 # نرمال‌سازی حجم (volume.py): off | shadow (فقط می‌شمارد: norm_shadow_*) | on
 NORM_MODE = _get("NORM_MODE", "off").lower()
 if NORM_MODE not in ("off", "shadow", "on"):

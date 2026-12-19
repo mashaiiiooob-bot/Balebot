@@ -37,7 +37,7 @@ def _try(results, name, fn):
 def run(chat, client=None):
     c = client or BaleClient(os.environ["BALE_BOT_TOKEN"].strip())
     r = {}
-    tag = lambda i, s: f"[probe {i}/10] {s}"     # noqa: E731
+    tag = lambda i, s: f"[probe {i}/14] {s}"     # noqa: E731
     first = _try(r, "plain", lambda: c._post("sendMessage", {"chat_id": chat, "text": tag(1, "متن ساده")}))
     _try(r, "parse_mode_Markdown", lambda: c._post("sendMessage", {"chat_id": chat, "text": tag(2, "parse_mode=Markdown → ") + _MD, "parse_mode": "Markdown"}))
     _try(r, "markdown_without_param", lambda: c._post("sendMessage", {"chat_id": chat, "text": tag(3, "بدون parse_mode → ") + _MD}))
@@ -57,7 +57,14 @@ def run(chat, client=None):
         return c._post("sendMediaGroup", {"chat_id": chat, "media": media}, files={"p1": ("a.png", io.BytesIO(_PNG)), "p2": ("b.png", io.BytesIO(_PNG))})
     _try(r, "send_media_group", group)
 
+    _try(r, "quote_bar_unicode", lambda: c._post("sendMessage", {"chat_id": chat, "text": tag(10, "نوار کوت (QUOTE_MODE=bar)") + "\n\u200f▎ خط اولِ نقل\n\u200f▎\n\u200f▎ خط دوم"}))
+    _try(r, "quote_md_param", lambda: c._post("sendMessage", {"chat_id": chat, "text": tag(11, "با parse_mode=Markdown") + "\n> خط نقل‌قول", "parse_mode": "Markdown"}))
+    _try(r, "quote_md_noparam", lambda: c._post("sendMessage", {"chat_id": chat, "text": tag(12, "بدون parse_mode") + "\n> خط نقل‌قول"}))
     mid = (first or {}).get("message_id")
+    if mid:
+        _try(r, "native_reply", lambda: c._post("sendMessage", {"chat_id": chat, "text": tag(13, "ریپلای واقعی به پیام ۱"), "reply_to_message_id": mid}))
+    else:
+        r["native_reply"] = "skipped (no message_id)"
     if mid:
         _try(r, "edit_message_text", lambda: c._post("editMessageText", {"chat_id": chat, "message_id": mid, "text": tag(9, "ویرایش شد ✅")}))
         def pin():
@@ -79,6 +86,10 @@ def advise(r):
     else:
         lines.append("RICH_BALE=fancy  (مارک‌داون پذیرفته نشد؛ قالب یونیکدی بی‌خطر است)")
     lines.append("RICH_BALE_BTN=on  (دکمه‌ی لینک پذیرفته شد)" if ok("inline_url_button") else "RICH_BALE_BTN=off  (دکمه پذیرفته نشد)")
+    lines.append("QUOTE_MODE=bar  (نوار یونیکد؛ همیشه امن. در پیام ۱۰ ببین نوار سمت راستِ متن است)" if ok("quote_bar_unicode") else "QUOTE_MODE=off  (حتی متن ساده رد شد؛ مشکل از اتصال است)")
+    if ok("quote_md_param") or ok("quote_md_noparam"):
+        lines.append("QUOTE_MODE=md  (فقط اگر در پیام ۱۱ یا ۱۲ خط «>» واقعاً به‌شکل نقل‌قول نمایش داده شد؛ «پذیرفته شد» کافی نیست)")
+    lines.append("ریپلای واقعی کار می‌کند (STORY_REPLY)" if ok("native_reply") else "ریپلای واقعی پذیرفته نشد؛ فقط کوت بصری استفاده می‌شود")
     return lines
 
 
