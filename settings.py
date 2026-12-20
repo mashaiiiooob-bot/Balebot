@@ -52,6 +52,21 @@ if STORY_MODE not in ("off", "shadow", "on"):
 STORY_SIM = float(_get("STORY_SIM", "0.82"))               # آستانه‌ی «هم‌ماجرا» (شباهت معنایی)؛ برای شبکه‌ی ایمنیِ بدون-AI
 STORY_WINDOW_H = float(_get("STORY_WINDOW_H", "6"))         # پنجره‌ی ماجرا (ساعت)
 STORY_UNCHECKED_MIN = int(_get("STORY_UNCHECKED_MIN", "2"))  # وقتی AI در دسترس نیست و ماجرا از قبل ≥ این تعداد پست دارد، پیام بی‌بررسی نمی‌رود
+
+# ---- حافظه‌ی زنده‌ی اخبار (story_memory.py)؛ off = هیچ اثری ندارد | shadow = فقط ثبت و اندازه‌گیری | on = وارد تصمیم/زمینه‌ی تحلیل‌گر می‌شود
+MEMORY_MODE = _get("MEMORY_MODE", "off").lower()
+if MEMORY_MODE not in ("off", "shadow", "on"):
+    MEMORY_MODE = "off"
+def _mem_num(name, default):
+    try:
+        return float(_get(name, str(default)) or default)
+    except ValueError:
+        return float(default)
+MEMORY_WINDOW_H = _mem_num("MEMORY_WINDOW_H", 72)          # ماجرای به‌روزنشده بیش از این ساعت «جاری» نیست
+MEMORY_RETENTION_H = _mem_num("MEMORY_RETENTION_H", 96)    # نگهداریِ رکورد در state (پاک‌سازی خودکار)
+MEMORY_MAX_STORIES = int(_mem_num("MEMORY_MAX_STORIES", 120))   # سقف رشد state
+MEMORY_REPEAT_H = _mem_num("MEMORY_REPEAT_H", 24)          # «تکرار» فقط در این پنجره حامیِ حذف است
+MEMORY_TEXT = _get("MEMORY_TEXT", "on").lower() not in ("0", "off", "false", "no")   # متنِ رمزشده برای زمینه‌ی تحلیل‌گر
 DEFER_MODE = _get("DEFER_MODE", "off").lower()           # on = پیام مهمِ ردشده به‌خاطر سقف ساعتی حذف نمی‌شود؛ در صف می‌ماند تا ظرفیت آزاد شود
 DEFER_MIN_IMP = int(_get("DEFER_MIN_IMP", "4"))           # فقط اهمیت ≥ این مقدار در صف می‌ماند
 DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی ماندن در صف (دقیقه)؛ بعد از آن خبر کهنه است
@@ -228,6 +243,7 @@ RICH_FONT = _get("RICH_FONT", "assets/fonts/Vazirmatn-Bold.ttf")   # فونت ف
 
 # ---- زنجیره‌ی ماجرا (STORY_REPLY)؛ پیش‌فرض خاموش ----
 STORY_REPLY = _flag("STORY_REPLY")                                       # روشن = پیامِ ادامه به پستِ قبلیِ همان ماجرا ریپلای می‌شود (بله و تلگرام)
+MEMORY_NOTE = _flag("MEMORY_NOTE")                                  # روشن (و MEMORY_MODE=on) = یادداشتِ کوتاهِ زمینه برای «تحولِ تازه»ی یک ماجرای جاری
 STORY_REPLY_MAX_H = max(0.1, float(_get("STORY_REPLY_MAX_H", "12") or 12))   # پستِ قدیمی‌تر از این (ساعت) والد حساب نمی‌شود
 # story-thread:v1
 

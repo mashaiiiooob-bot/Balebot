@@ -117,6 +117,13 @@ jobs:
           STORY_REPLY: ${{ vars.STORY_REPLY || 'on' }}
           STORY_SIM: ${{ vars.STORY_SIM }}
           STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
+          MEMORY_MODE: ${{ vars.MEMORY_MODE || 'shadow' }}
+          MEMORY_NOTE: ${{ vars.MEMORY_NOTE }}
+          MEMORY_WINDOW_H: ${{ vars.MEMORY_WINDOW_H }}
+          MEMORY_RETENTION_H: ${{ vars.MEMORY_RETENTION_H }}
+          MEMORY_MAX_STORIES: ${{ vars.MEMORY_MAX_STORIES }}
+          MEMORY_REPEAT_H: ${{ vars.MEMORY_REPEAT_H }}
+          MEMORY_TEXT: ${{ vars.MEMORY_TEXT }}
           STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
           BADGE: ${{ vars.BADGE || 'on' }}
           STORY_LABEL: ${{ vars.STORY_LABEL || 'on' }}

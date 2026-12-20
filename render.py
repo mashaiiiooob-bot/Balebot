@@ -75,6 +75,7 @@ class Post:
     topic: str = ""       # «🏛 سیاسی»
     title: str = ""
     summary: str = ""
+    context: str = ""          # یادداشتِ زمینه‌ی حافظه‌ی اخبار (deco["ctx"]، فقط MEMORY_NOTE)؛ خالی = بدون اثر
     body: str = ""
     tag: str = ""         # «#سیاسی»
     stamp: str = ""       # «🕐 ۱۴:۳۰»
@@ -116,7 +117,7 @@ def build_post(text, deco, cfg, now_utc=None):
     return Post(
         head=" · ".join(head),
         topic=topic_label(topic) if topic_on else "",
-        title=title, summary=summary, body=body, tag=tag,
+        title=title, summary=summary, context=" ".join(str((deco or {}).get("ctx") or "").split()), body=body, tag=tag,
         stamp=stamp(now_utc) if getattr(cfg, "RICH_STAMP", True) else "",
         signature=getattr(cfg, "SIGNATURE", "") or "",
         note=" ".join(str(deco.get("reply_note") or "").split()),
@@ -142,7 +143,7 @@ def to_plain(p):
         top.append("▌ " + p.title)
     foot = SEP.join(x for x in (p.tag, p.stamp) if x)
     # سربرگ (خط موضوع + خط‌جداکننده‌اش) همیشه بلوکِ مستقل است؛ _join دقیقاً یک خط خالی پس از آن می‌گذارد (HEADER_GAP)
-    return _join(["\n".join((hdr, RULE)) if hdr else "", "\n".join(top), "📝 " + p.summary if p.summary else "", p.body, foot, p.signature])
+    return _join(["\n".join((hdr, RULE)) if hdr else "", "\n".join(top), "📝 " + p.summary if p.summary else "", "🧭 " + p.context if p.context else "", p.body, foot, p.signature])
 
 
 def to_html(p, quote_min=600):
@@ -155,7 +156,7 @@ def to_html(p, quote_min=600):
     else:
         body = ""
     foot = SEP.join(x for x in (e(p.tag), e(p.stamp)) if x)
-    return _join([hdr, top, "<blockquote>📝 %s</blockquote>" % e(p.summary) if p.summary else "", body, foot, e(p.signature)])
+    return _join([hdr, top, "<blockquote>📝 %s</blockquote>" % e(p.summary) if p.summary else "", "<i>🧭 %s</i>" % e(p.context) if p.context else "", body, foot, e(p.signature)])
 
 
 def _md(s):
@@ -172,7 +173,7 @@ def to_md(p):
     if p.title:
         top.append("*%s*" % _md(p.title))
     foot = SEP.join(x for x in (_md(p.tag), _md(p.stamp)) if x)
-    return _join(["\n".join((hdr, RULE)) if hdr else "", "\n".join(top), "📝 " + _md(p.summary) if p.summary else "", _md(p.body), foot, p.signature])
+    return _join(["\n".join((hdr, RULE)) if hdr else "", "\n".join(top), "📝 " + _md(p.summary) if p.summary else "", "🧭 " + _md(p.context) if p.context else "", _md(p.body), foot, p.signature])
 
 
 def bale_markup(cfg):

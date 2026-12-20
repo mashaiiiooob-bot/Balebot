@@ -107,7 +107,7 @@ assert c["body"].startswith(PLAIN.split("\n\n")[0]) and c["body"].endswith(SIG) 
 c = send_one(PLAIN, HTML)
 h = c["body"]
 assert c["parse_mode"] == "HTML" and balanced(h)
-assert h.startswith(HTML.split("\n\n")[0] + "\n\n<blockquote>📝")                 # سربرگ+تیتر، بعد خلاصه‌ی بومی
+assert h.startswith("\n\n".join(HTML.split("\n\n")[:2]) + "\n\n<blockquote>📝")    # سربرگ، یک خط خالی، تیتر، بعد خلاصه‌ی بومی
 assert h.count("<blockquote") == 1                                                # بلوک بومیِ موجود تکرار نشد
 assert RLM + BAR + " متن اول خبر" in h and RLM + BAR + " پاراگراف دوم" in h and RLM + BAR + "\n" in h
 assert re.search(r"\n\n#\S+ ┃ 🕐 [۰-۹:]+\n\n" + re.escape(SIG) + r"$", h)           # پانویس و امضا بیرون
