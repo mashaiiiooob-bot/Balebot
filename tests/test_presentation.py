@@ -34,7 +34,7 @@ assert P.decorate("متن", None, **kw) == "متن" and P.decorate("", D(), **kw
 assert P.decorate("متن", D(), badge_on=False, story_on=False, topic_on=False) == "متن"     # همه خاموش = دست‌نخورده
 long = "ا" * 700
 t = P.decorate(long, D(sum="خلاصه‌ی رویداد"), tldr_min=600, badge_on=True)
-assert t == "🔴 فوری\n📝 خلاصه‌ی رویداد\n\n" + long
+assert t == "🔴 فوری\n\n📝 خلاصه‌ی رویداد\n\n" + long                         # HEADER_GAP: بعد از سربرگ دقیقاً یک خط خالی
 assert "📝" not in P.decorate("کوتاه", D(sum="خلاصه"), tldr_min=600)                          # کوتاه = بدون TL;DR
 assert "📝" not in P.decorate("این متن شامل خلاصه‌ی رویداد است" + "ا" * 700, D(sum="خلاصه‌ی رویداد"), tldr_min=600)   # خلاصه‌ی تکراری اضافه نمی‌شود
 assert P.decorate("a #اقتصاد b", D(topic="economy"), topic_on=True).count("#اقتصاد") == 1

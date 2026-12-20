@@ -52,6 +52,21 @@ if STORY_MODE not in ("off", "shadow", "on"):
 STORY_SIM = float(_get("STORY_SIM", "0.82"))               # آستانه‌ی «هم‌ماجرا» (شباهت معنایی)؛ برای شبکه‌ی ایمنیِ بدون-AI
 STORY_WINDOW_H = float(_get("STORY_WINDOW_H", "6"))         # پنجره‌ی ماجرا (ساعت)
 STORY_UNCHECKED_MIN = int(_get("STORY_UNCHECKED_MIN", "2"))  # وقتی AI در دسترس نیست و ماجرا از قبل ≥ این تعداد پست دارد، پیام بی‌بررسی نمی‌رود
+
+# ---- حافظه‌ی زنده‌ی اخبار (story_memory.py)؛ off = هیچ اثری ندارد | shadow = فقط ثبت و اندازه‌گیری | on = وارد تصمیم/زمینه‌ی تحلیل‌گر می‌شود
+MEMORY_MODE = _get("MEMORY_MODE", "off").lower()
+if MEMORY_MODE not in ("off", "shadow", "on"):
+    MEMORY_MODE = "off"
+def _mem_num(name, default):
+    try:
+        return float(_get(name, str(default)) or default)
+    except ValueError:
+        return float(default)
+MEMORY_WINDOW_H = _mem_num("MEMORY_WINDOW_H", 72)          # ماجرای به‌روزنشده بیش از این ساعت «جاری» نیست
+MEMORY_RETENTION_H = _mem_num("MEMORY_RETENTION_H", 96)    # نگهداریِ رکورد در state (پاک‌سازی خودکار)
+MEMORY_MAX_STORIES = int(_mem_num("MEMORY_MAX_STORIES", 120))   # سقف رشد state
+MEMORY_REPEAT_H = _mem_num("MEMORY_REPEAT_H", 24)          # «تکرار» فقط در این پنجره حامیِ حذف است
+MEMORY_TEXT = _get("MEMORY_TEXT", "on").lower() not in ("0", "off", "false", "no")   # متنِ رمزشده برای زمینه‌ی تحلیل‌گر
 DEFER_MODE = _get("DEFER_MODE", "off").lower()           # on = پیام مهمِ ردشده به‌خاطر سقف ساعتی حذف نمی‌شود؛ در صف می‌ماند تا ظرفیت آزاد شود
 DEFER_MIN_IMP = int(_get("DEFER_MIN_IMP", "4"))           # فقط اهمیت ≥ این مقدار در صف می‌ماند
 DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی ماندن در صف (دقیقه)؛ بعد از آن خبر کهنه است
@@ -192,6 +207,14 @@ DIGEST_TOP = max(3, int(_get("DIGEST_TOP", "7") or 7))
 DIGEST_MIN_ITEMS = max(2, int(_get("DIGEST_MIN_ITEMS", "4") or 4))
 DIGEST_WINDOW_H = float(_get("DIGEST_WINDOW_H", "8") or 8)
 
+# ---- سیستم طراحی بصری (visual.py): طیف رنگی موضوع + قاب هوشمند + برچسب پویا + پایان‌بندی؛ پیش‌فرض کد خاموش، workflow روشن می‌کند ----
+# فقط وقتی RICH_MODE روشن است اثر دارد (روی همان Post/plain/html/md). خاموش = دقیقاً رفتار قبلی. جزئیات: VISUAL_STYLE.md
+VISUAL_STYLE = _flag("VISUAL_STYLE")                  # روشن = سربرگ رنگی (🟧🟥🟩🟪🟦🔷⬜) + قاب بر اساس اهمیت + برچسب + پایان‌بندی «━━━ ◆ ━━━»
+VISUAL_LABELS = "fa" if _get("VISUAL_LABELS", "en").lower() == "fa" else "en"   # زبان برچسب‌ها: en (BREAKING) | fa (فوری)
+VISUAL_ENDING = _flag("VISUAL_ENDING", "on")          # off = بدون پایان‌بندی (سربرگ و قاب همچنان)
+VISUAL_TECH = _flag("VISUAL_TECH", "on")              # تشخیص محافظه‌کارانه‌ی «فناوری» داخل موضوع علم_و_فناوری (حداقل دو واژه‌ی مشخص)
+# visual-style:v1
+
 # ---- دکمه‌های زیر پست در تلگرام (reactions.py)؛ پیش‌فرض کد خاموش، workflow روشن می‌کند ----
 TG_BTN_BALE = _flag("TG_BTN_BALE")                    # دکمه‌ی لینک «کانال ما در بله» (لینک از BALE_DESTINATION=@name ساخته می‌شود)
 TG_BTN_BALE_URL = _get("TG_BTN_BALE_URL", "")         # جایگزینِ لینکِ ساخته‌شده (لازم اگر BALE_DESTINATION شناسه‌ی عددی است)
@@ -228,6 +251,7 @@ RICH_FONT = _get("RICH_FONT", "assets/fonts/Vazirmatn-Bold.ttf")   # فونت ف
 
 # ---- زنجیره‌ی ماجرا (STORY_REPLY)؛ پیش‌فرض خاموش ----
 STORY_REPLY = _flag("STORY_REPLY")                                       # روشن = پیامِ ادامه به پستِ قبلیِ همان ماجرا ریپلای می‌شود (بله و تلگرام)
+MEMORY_NOTE = _flag("MEMORY_NOTE")                                  # روشن (و MEMORY_MODE=on) = یادداشتِ کوتاهِ زمینه برای «تحولِ تازه»ی یک ماجرای جاری
 STORY_REPLY_MAX_H = max(0.1, float(_get("STORY_REPLY_MAX_H", "12") or 12))   # پستِ قدیمی‌تر از این (ساعت) والد حساب نمی‌شود
 # story-thread:v1
 

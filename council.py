@@ -10,7 +10,7 @@
 DUP, NEW, UNSURE = "dup", "new", "unsure"
 
 
-def gather(rules=None, sem_c=None, thr=None, story_n=0, sent_hour=0, max_hour=0, min_imp=0):
+def gather(rules=None, sem_c=None, thr=None, story_n=0, sent_hour=0, max_hour=0, min_imp=0, memory=None):
     """فهرست نظرها: [{layer, stance, note}]. thr = (پایین، بالا) آستانه‌های کالیبره‌ی شباهت معنایی."""
     ops = [{"layer": "rules", "stance": DUP if rules == "duplicate" else (NEW if rules is None else UNSURE),
             "note": "lexical engine v2 (IDF weights + place/number anchors) " + ("says duplicate" if rules == "duplicate" else "found no near-duplicate")}]
@@ -20,6 +20,8 @@ def gather(rules=None, sem_c=None, thr=None, story_n=0, sent_hour=0, max_hour=0,
         ops.append({"layer": "semantic", "stance": st, "note": f"embedding cosine to the closest earlier message = {sem_c:.2f} (calibrated: new<={lo:.2f}, duplicate>={hi:.2f})"})
     if story_n and story_n > 0:
         ops.append({"layer": "story", "stance": UNSURE, "note": f"{int(story_n)} earlier post(s) already belong to this ongoing story; only a materially new fact deserves another post"})
+    if memory:
+        ops.append(memory)                                  # سیگنالِ حافظه‌ی زنده‌ی اخبار (story_memory.Assessment.signal)
     if max_hour and sent_hour >= 0.8 * max_hour:
         ops.append({"layer": "rate", "stance": UNSURE, "note": f"channel is near its hourly cap ({int(sent_hour)}/{int(max_hour)}); drop marginal items"})
     if min_imp:
@@ -38,7 +40,7 @@ def render(ops):
 
 def support(ops):
     """چند لایه‌ی «غیر-LLM» می‌گویند تکراری است (قوانین، معنایی)؟"""
-    return sum(1 for o in ops if o["layer"] in ("rules", "semantic") and o["stance"] == DUP)
+    return sum(1 for o in ops if o["layer"] in ("rules", "semantic", "memory") and o["stance"] == DUP)
 
 
 def table(results, verdict_of):

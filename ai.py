@@ -108,8 +108,14 @@ _TOPIC_SCHEMA_TAIL = ', "topic": "' + _TOPIC_KEYS + '"}}\n\n'
 _TITLE_TASK = "{n}. title: a short factual Persian headline for the message (at most 9 words, no quotes, no emoji, no trailing period).\n"
 _TITLE_SCHEMA_TAIL = ', "title": "..."}}\n\n'
 
+# یادداشتِ زمینه فقط وقتی MEMORY_NOTE=on و MEMORY_MODE=on باشد به پرامپت اضافه می‌شود؛ خاموش = پرامپت دقیقاً مثل قبل.
+_NOTE_TASK = ("{n}. context_note: ONLY when story_of > 0 and follow_up is 'development': ONE short Persian sentence (at most 18 words) telling the reader why "
+              "this new development matters in light of the matched OLD message. Use ONLY facts stated in the message or in the OLD messages; never repeat the "
+              "headline; never add numbers, names or claims that appear in neither. Otherwise an empty string.\n")
+_NOTE_SCHEMA_TAIL = ', "context_note": "..."}}\n\n'
 
-def analyst_prompt(story=None, topic=None, title=None):
+
+def analyst_prompt(story=None, topic=None, title=None, note=None):
     """پرامپت تحلیل‌گر؛ story=None ⇒ از STORY_MODE و topic=None ⇒ از TOPIC_TAGS در متغیر محیطی خوانده می‌شود."""
     if story is None:
         story = os.environ.get("STORY_MODE", "").strip().lower() in ("shadow", "on")
@@ -127,6 +133,11 @@ def analyst_prompt(story=None, topic=None, title=None):
     if title:
         p = p.replace("Reply with JSON only:", _TITLE_TASK.format(n=8 + (2 if story else 0) + (1 if topic else 0)) + "Reply with JSON only:", 1)
         p = p.replace("}}\n\n", _TITLE_SCHEMA_TAIL, 1)
+    if note is None:
+        note = os.environ.get("MEMORY_NOTE", "").strip().lower() in ("1", "on", "true", "yes") and os.environ.get("MEMORY_MODE", "").strip().lower() == "on"
+    if note and story:
+        p = p.replace("Reply with JSON only:", _NOTE_TASK.format(n=8 + 2 + (1 if topic else 0) + (1 if title else 0)) + "Reply with JSON only:", 1)
+        p = p.replace("}}\n\n", _NOTE_SCHEMA_TAIL, 1)
     return p
 
 
@@ -155,6 +166,9 @@ def _analysis(out, n_old):
     res = {"importance": imp, "banned": b, "ad": ad, "newsworthy": nw, "same_event_as": same, "adds_new_info": adds,
             "story_of": story_of, "follow_up": follow_up, "topic": topic,
             "banned_why": str(out.get("banned_why") or "")[:40], "summary": str(out.get("summary") or "")[:160]}
+    note = " ".join(str(out.get("context_note") or "").split())[:200]
+    if note and story_of and follow_up == "development":
+        res["note"] = note                                          # اختیاری؛ اعتبارسنجیِ نهایی با story_memory.validate_note (poll.py)
     if title:
         res["title"] = title                                        # فقط وقتی هست؛ دیکشنری بدون تیتر دقیقاً مثل قبل است
     return res
@@ -411,7 +425,7 @@ class Provider:
         state.dirty = True
         self._stamp()
         prompt = (analyst_prompt().format(terms=" | ".join(terms[:120])).replace("Tasks:\n", _topic_rules() + "Tasks:\n", 1) + "".join(f"OLD {i}: {_cut(_sanitize(t), 700)}\n" for i, t in enumerate(olds, 1))
-                  + (f"\n{hints[:900]}\n" if hints else "") + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
+                  + (f"\n{hints[:1300]}\n" if hints else "") + f"\nMESSAGE: {_cut(_sanitize(text), 3500)}")
         old_max, self.max_out = self.max_out, 360
         try:
             status, out = self._run(prompt)

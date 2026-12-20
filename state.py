@@ -6,6 +6,7 @@ import hashlib
 import logging
 from pathlib import Path
 import dup_manager # [dup_manager]
+import story_memory
 
 STATE_VERSION = 3  # نسخه‌ی ۳: HMAC روی کل فایل state (نه فقط چک‌پوینت‌ها)
 HMAC_KEY_VERSION = 1  # برای چرخش کلید در آینده
@@ -101,6 +102,7 @@ class State:
                         rx = loaded.get("reactions")
                         if isinstance(rx, dict):
                             self.data["reactions"] = {k: v for k, v in rx.items() if isinstance(v, dict) and isinstance(v.get("c", {}), dict) and isinstance(v.get("v", {}), dict) and isinstance(v.get("f", {}), dict)}
+                        story_memory.load_into(self.data, loaded)                         # حافظه‌ی زنده‌ی اخبار؛ ساختار خراب = حافظه‌ی خالی (عمداً بیرون HMAC)
                         tl = loaded.get("tail_learn")                                    # امضاهای یادگرفته‌شده‌ی هر منبع (فقط هش)؛ ساختارِ خراب نادیده گرفته می‌شود
                         if isinstance(tl, dict):
                             self.data["tail_learn"] = {k: {h: r for h, r in v.items() if isinstance(r, dict) and isinstance(r.get("b", []), list)}

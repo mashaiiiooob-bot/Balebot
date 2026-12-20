@@ -41,6 +41,7 @@ import api_keys
 import keypool
 import supa_sink
 import tail_learn
+import story_memory
 import volume
 import council
 import admin_brain
@@ -74,6 +75,12 @@ DUPMGR = dup_manager.from_env() # [dup_manager]
 LEDGER = outbox.NullLedger()     # دفتر تحویل (outbox.py): دروازه‌ی قطعیِ «محتوای یکسان» + ادعای ارسال؛ در run() فعال می‌شود
 GATE_IMP = {"v": None}        # اهمیتِ پیامِ در حال بررسی (از دروازه)
 STORY_META = {"n": 0, "fu": "", "of": 0, "topic": "", "sum": ""}   # «ماجرا»ی پیامِ در حال بررسی: n = پست‌های ارسال‌شده‌ی هم‌ماجرا، fu/of = قضاوت تحلیل‌گر (برای هر پیام صفر می‌شود)
+
+MEM = None            # حافظه‌ی زنده‌ی اخبار (story_memory.py)؛ MEMORY_MODE=off ⇒ None و هیچ اثری ندارد (در run() ساخته می‌شود)
+MEM_CTX = {}          # سنجشِ حافظه برای پیامِ در حال بررسی (مثل STORY_META هر پیام ریست می‌شود)
+STATS.update({"mem_assessed": 0, "mem_same": 0, "mem_related": 0, "mem_new": 0, "mem_recorded": 0, "mem_errors": 0, "mem_olds_fallback": 0,
+              "mem_rescued": 0, "mem_notes": 0, "mem_note_rejected": 0, "mem_shadow_droppable": 0, "mem_support": 0,
+              "mem_k_development": 0, "mem_k_confirmation": 0, "mem_k_context": 0, "mem_k_repeat": 0, "mem_k_correction": 0})
 # ---- قطعی/خطای سراسری Bale: پیام‌ها رد نمی‌شوند؛ ربات صبر می‌کند و دوباره تلاش می‌کند ----
 OUTAGE = {"until": 0.0, "step": 0, "since": 0.0, "diag_at": 0.0}
 SERVICE_ERR = re.compile(r"Bale HTTP (?:401|403|404|408|429|5\d\d)|Bale network error")
@@ -275,6 +282,7 @@ async def forward_once(bale, msg, text, tmpdir, text_only, lkey, ref):
     """forward() با ضمانت «حداکثر یک‌بار»: ادعای ثبت‌شده (و پایدار) پیش از ارسال؛ خطای نامشخص دوباره فرستاده نمی‌شود."""
     deco = presentation.snapshot(GATE_IMP["v"], STORY_META)
     deco["title"] = STORY_META.get("title", "")
+    deco["ctx"] = STORY_META.get("ctx", "")                       # یادداشتِ زمینه‌ی حافظه (MEMORY_NOTE)؛ خالی = بدون اثر
     deco["parent"] = STORY_META.get("parent", "")                  # تیتر AI (RICH_TITLE=ai)؛ خالی = بدون تأثیر      # پیش از اولین await: globalها بین پیام‌ها عوض می‌شوند
     async def _go():
         await forward(bale, msg, text, tmpdir, text_only, deco=deco)
@@ -412,6 +420,7 @@ async def apply_semantic(reason, sig, text, state):
 def brain_remember(key, msg, text, sig, outcome, reason):
     """ثبت «همه‌ی» پیام‌های ورودی (متن پاک‌شده از نام/لینک منبع + امضا + تصمیم) برای بررسی. هرگز خطا نمی‌دهد.
     ردهای زودهنگام (ad/dropword/...) مرحله‌ی معنایی را رد نکرده‌اند؛ بردار/امتیاز/اهمیتِ آن‌ها بازمانده‌ی پیام قبلی است و ثبت نمی‌شود."""
+    memory_remember(key, text, outcome)
     try:
         if not BRAIN.enabled or not (text or "").strip():
             return
@@ -448,6 +457,78 @@ def story_followup(res):
     return bool((res.get("story_of") or 0) > 0 and res.get("follow_up") in ("repeat", "commentary") and res["importance"] < 5)
 
 
+def memory_reset():
+    MEM_CTX.clear()
+    STORY_META["ctx"] = ""
+
+
+def memory_assess(text):
+    """سنجشِ محلی و سریعِ خبر در برابر ماجراهای ذخیره‌شده (بدون AI/شبکه). هرگز خطا نمی‌دهد؛ خطا = پردازشِ عادی."""
+    if MEM is None:
+        return
+    try:
+        a = MEM.assess(text, time.time())
+        MEM_CTX.update(a=a, text=text, sig=a.signal())
+        STATS["mem_assessed"] += 1
+        STATS["mem_" + ("same" if a.relation == "same" else ("related" if a.relation == "related" else "new"))] += 1
+        if a.relation == "same":
+            if a.kind in story_memory.SOURCE_KINDS:
+                STATS["mem_k_" + a.kind] += 1
+            if a.droppable:
+                STATS["mem_shadow_droppable" if settings.MEMORY_MODE != "on" else "mem_support"] += 1
+    except Exception:                               # noqa: BLE001
+        STATS["mem_errors"] += 1
+        MEM_CTX.clear()
+
+
+def memory_olds(olds):
+    """وقتی هیچ «خبر قبلی» برای تحلیل‌گر نیست (بعد از ریستارت RAM خالی است) و حافظه ماجرا را می‌شناسد، آخرین پستِ همان ماجرا نامزد می‌شود."""
+    if MEM is None or settings.MEMORY_MODE != "on" or olds or not MEM_CTX.get("a"):
+        return olds
+    try:
+        t = MEM.related_text(MEM_CTX["a"])
+    except Exception:                               # noqa: BLE001
+        return olds
+    if t:
+        STATS["mem_olds_fallback"] += 1
+        return [t]
+    return olds
+
+
+def memory_after(res, text, verdict, olds):
+    """بعد از تحلیل‌گر: (۱) اصلاح/تناقضِ قطعی هرگز به‌عنوان تکرار حذف نمی‌شود؛ (۲) یادداشتِ زمینه‌ی اعتبارسنجی‌شده. خروجی: verdict."""
+    a = MEM_CTX.get("a")
+    if MEM is None or settings.MEMORY_MODE != "on" or a is None or a.relation != "same":
+        return verdict
+    try:
+        if verdict in ("duplicate", "story_followup") and a.kind == "correction" and a.conf >= 0.7:
+            STATS["mem_rescued"] += 1
+            return None
+        note = res.get("note") if settings.MEMORY_NOTE else ""
+        if note and verdict is None:
+            n = MEM.validate_note(note, text, a, olds[0] if olds else "")
+            if n and not has_dropword(n, settings.DROP_WORDS) and not has_profanity(n, settings.PROFANITY_MIN_LEVEL):
+                STORY_META["ctx"] = n
+                STATS["mem_notes"] += 1
+            else:
+                STATS["mem_note_rejected"] += 1
+    except Exception:                               # noqa: BLE001
+        STATS["mem_errors"] += 1
+    return verdict
+
+
+def memory_remember(key, text, outcome, topic=""):
+    """ثبت خبرِ «ارسال‌شده» در حافظه (هر دو مسیر ارسال از brain_remember می‌گذرند). هرگز خطا نمی‌دهد."""
+    if MEM is None or outcome != "sent" or not (text or "").strip():
+        return
+    try:
+        a = MEM_CTX.get("a") if MEM_CTX.get("text") == text else None
+        if MEM.record(text, time.time(), key[:8], topic or STORY_META.get("topic", ""), assessment=a):
+            STATS["mem_recorded"] += 1
+    except Exception:                               # noqa: BLE001
+        STATS["mem_errors"] += 1
+
+
 def _council_ops(olds):
     """نظر همه‌ی لایه‌ها برای همین پیام (فقط عدد/برچسب)."""
     if not settings.COUNCIL:
@@ -457,7 +538,8 @@ def _council_ops(olds):
         now = time.time()
         return council.gather(rules=SEM.get("rules"), sem_c=(SEM["c"] if olds and list(olds) == list(SEM.get("olds") or []) else None), thr=(lo, hi),
                               story_n=STORY_META.get("n", 0), sent_hour=sum(1 for t in SENT_TS if now - t < 3600),
-                              max_hour=settings.MAX_PER_HOUR, min_imp=settings.MIN_IMPORTANCE)
+                              max_hour=settings.MAX_PER_HOUR, min_imp=settings.MIN_IMPORTANCE,
+                              memory=(MEM_CTX.get("sig") if settings.MEMORY_MODE == "on" else None))
     except Exception:                                   # noqa: BLE001  شورا هرگز مسیر اصلی را مختل نمی‌کند
         return []
 
@@ -759,6 +841,7 @@ async def send_deferred(bale, state, it, client):
     sig = sig or it["sig"]
     GATE_IMP["v"] = it["imp"]
     STORY_META.update(n=0, fu="", of=0, topic="", sum="", title="", parent="")
+    memory_reset()
     if reason is None:
         reason, _ = await apply_semantic(None, sig, text, state)
     if reason:
@@ -805,6 +888,7 @@ async def drain_deferred(bale, state, client, tmpdir):
             sig = sig or best["sig"]
             GATE_IMP["v"] = best["imp"]
             STORY_META.update(n=0, fu="", of=0, topic="", sum="", title="", parent="")
+            memory_reset()
             if reason is None:
                 reason, _ = await apply_semantic(None, sig, text, state)
             if reason:
@@ -996,6 +1080,7 @@ async def apply_analyst_and_gate(text, sig, state, olds, prior=None):
                 STATS["story_followup_shadow"] += 1
         if tbl is not None:
             verdict = tbl["verdict"]            # رأی اکثریتِ قاطعِ میز گرد (None = ارسال)
+        verdict = memory_after(res, text, verdict, olds)
         if verdict is None:
             if res.get("same_event_as", 0) > 0 and not res.get("adds_new_info", True):
                 STATS["analyst_rescued"] += 1
@@ -1286,6 +1371,7 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
             continue
         raw = msg.message or ""
         STORY_META.update(n=0, fu="", of=0, topic="", sum="", title="", parent="")
+        memory_reset()
         text = clean_message(raw, getattr(msg, "entities", None), names, settings.BLOCKLIST)
         text, _tails = tail_learn.process(state, key, text)           # امضای تکراریِ همین منبع (یادگیری خودکار؛ فقط هش در state)
         if _tails:
@@ -1303,11 +1389,13 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
         gated = False
         if reason in (None, "duplicate"):
             sig = sig or signature(text)
+            memory_assess(text)
             reason, decided = await apply_semantic(reason, sig, text, state)
             _dm.step("semantic", reason, env=_dm_env(), decided=decided) # [dup_manager]
             if not decided:
                 # اجرای همزمان analyst + gate برای کاهش تأخیر
                 olds = list(SEM["olds"]) or ([c[2]["text"] for c in ai_candidates(sig, time.time(), state)] if reason == "duplicate" else [])
+                olds = memory_olds(olds)
                 gated = True                    # دروازه‌ی AI داخل apply_analyst_and_gate اجرا شد (موفق یا ناموفق)؛ دوباره صدا زده نمی‌شود
                 reason, analysed = await apply_analyst_and_gate(text, sig, state, olds, prior=reason)
                 _dm.step("analyst_gate", reason, env=_dm_env(), analysed=analysed) # [dup_manager]
@@ -1588,6 +1676,10 @@ async def run():
     state = State(settings.STATE_FILE)
     global LEDGER
     LEDGER = outbox.from_env(state)
+    global MEM
+    MEM = story_memory.from_env_settings(state, settings)          # MEMORY_MODE=off ⇒ None
+    if MEM is not None:
+        log.info("Story memory on (mode=%s, stories=%d)", MEM.mode, len(MEM.stories))
     log.info("Delivery ledger on (%s, policy=%s, durable=%s, entries=%d)", "shared" if getattr(LEDGER, "url", None) else "git-only", LEDGER.policy, LEDGER.durable, len(LEDGER.d))
     tg_lane = TelegramLane.from_env(state)       # مسیر دوم: ربات تلگرام → کانال تلگرام (اگر تنظیم شده باشد)
     tg_task = None
@@ -1718,6 +1810,8 @@ async def run():
             if tg_lane:
                 BASE_STATUS["tg"] = tg_lane.status()
             BASE_STATUS["tail_learn"] = tail_learn.stats(state)
+            if MEM is not None:
+                BASE_STATUS["memory"] = MEM.stats()                          # فقط شمارنده (تعداد ماجرا/واقعیت)؛ بدون متن
             if tg_lane and tg_lane.buttons:
                 BASE_STATUS["buttons"] = tg_lane.buttons.status()
             if panel:

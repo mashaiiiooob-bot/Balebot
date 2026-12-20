@@ -113,15 +113,26 @@ jobs:
           NORM_HOLD_MIN: ${{ vars.NORM_HOLD_MIN }}
           NORM_HOLD_TOP: ${{ vars.NORM_HOLD_TOP }}
           NORM_HOLD_URGENT_MIN: ${{ vars.NORM_HOLD_URGENT_MIN }}
-          STORY_MODE: ${{ vars.STORY_MODE || 'shadow' }}
+          STORY_MODE: ${{ vars.STORY_MODE || 'on' }}
           STORY_REPLY: ${{ vars.STORY_REPLY || 'on' }}
           STORY_SIM: ${{ vars.STORY_SIM }}
           STORY_WINDOW_H: ${{ vars.STORY_WINDOW_H }}
+          MEMORY_MODE: ${{ vars.MEMORY_MODE || 'on' }}
+          MEMORY_NOTE: ${{ vars.MEMORY_NOTE || 'on' }}
+          MEMORY_WINDOW_H: ${{ vars.MEMORY_WINDOW_H }}
+          MEMORY_RETENTION_H: ${{ vars.MEMORY_RETENTION_H }}
+          MEMORY_MAX_STORIES: ${{ vars.MEMORY_MAX_STORIES }}
+          MEMORY_REPEAT_H: ${{ vars.MEMORY_REPEAT_H }}
+          MEMORY_TEXT: ${{ vars.MEMORY_TEXT || 'on' }}
           STORY_UNCHECKED_MIN: ${{ vars.STORY_UNCHECKED_MIN }}
           BADGE: ${{ vars.BADGE || 'on' }}
           STORY_LABEL: ${{ vars.STORY_LABEL || 'on' }}
           TOPIC_TAGS: ${{ vars.TOPIC_TAGS || 'on' }}
           TLDR_MIN_CHARS: ${{ vars.TLDR_MIN_CHARS || '700' }}
+          VISUAL_STYLE: ${{ vars.VISUAL_STYLE || 'on' }}
+          VISUAL_LABELS: ${{ vars.VISUAL_LABELS }}
+          VISUAL_ENDING: ${{ vars.VISUAL_ENDING || 'on' }}
+          VISUAL_TECH: ${{ vars.VISUAL_TECH || 'on' }}
           QUIET_HOURS: ${{ vars.QUIET_HOURS }}
           QUIET_MAX_IMP: ${{ vars.QUIET_MAX_IMP }}
           DIGEST: ${{ vars.DIGEST || 'on' }}
