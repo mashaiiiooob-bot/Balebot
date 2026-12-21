@@ -28,21 +28,27 @@ import re
 import copy
 
 import render
+import visual
 
 NEWS, UPDATE, ANALYSIS, SYSTEM, RAW = "news", "update", "analysis", "system", "raw"
 KINDS = (NEWS, UPDATE, ANALYSIS, SYSTEM)
 RLM = "\u200f"
 _RTL = re.compile(r"[\u0590-\u08FF]")
-_FOOT = re.compile(r"^(#[^\s#┃]+(\s+#[^\s#┃]+)*)?(\s*┃\s*)?(🕐\s*[\d۰-۹]{1,2}:[\d۰-۹]{2})?$")
+_FOOT = re.compile(r"^(?:(?:%s)\s+)?(#[^\s#┃]+(\s+#[^\s#┃]+)*)?(\s*┃\s*)?(🕐\s*[\d۰-۹]{1,2}:[\d۰-۹]{2})?$" % "|".join(visual.ACCENT_GLYPHS))   # مربع رنگیِ visual.py اختیاری، ابتدای هشتگ
 _QUOTED = ("▎", "▌", "┃", "❝", "> ", ">")
 ANALYSIS_PREFIXES = ("🗞", "🗂", "📊", "🧠")
 RAW_PREFIXES = ("🌍 نبض جهان",)
-_HEAD_STARTS = ("🔴", "🟠", "⚪", "🔄")
+_HEAD_STARTS = ("🔴", "🟠", "⚪", "🔄") + visual.ACCENT_GLYPHS     # مربع‌های رنگیِ visual.py هم آغازگر سربرگ‌اند
 _TOK = "\x01"                                                        # جای‌نگهدارِ بلوک‌های <blockquote> موجود (فقط در fmt="html")
 _TOK_RE = re.compile(_TOK + r"Q(\d+)" + _TOK)
 _BQ = re.compile(r"<blockquote\b[^>]*>.*?</blockquote>", re.S)
 _HTML_HEAD = re.compile(r"^\s*<[bi]>")                                # خط‌های سربرگِ render.to_html: بولد/ایتالیک
-_TOPIC_STARTS = tuple(render.TOPIC_EMOJI.values()) + ("📰",)
+_TOPIC_STARTS = tuple(render.TOPIC_EMOJI.values()) + ("📰",) + visual.ACCENT_GLYPHS
+
+
+def _has_rule(text):
+    """خط جداکننده‌ی سربرگ: RULE قدیمی یا هر قابِ visual.py (━ ─ ┄ ╌)."""
+    return render.RULE in text or visual.has_rule(text)
 
 
 def fit(raw, quoted, limit, measure=len, split_ok=True):
@@ -88,7 +94,7 @@ class Quote:
             kind = RAW
         elif t.startswith(self.analysis_prefixes):
             kind = ANALYSIS
-        elif not self._has_sig(text) and render.RULE not in text and len(text) <= self.short_max and text.count("\n") <= 2:
+        elif not self._has_sig(text) and not _has_rule(text) and len(text) <= self.short_max and text.count("\n") <= 2:
             kind = SYSTEM
         else:
             kind = NEWS
@@ -223,6 +229,12 @@ class Quote:
             return "\n".join(self._wrap(text.split("\n"), html))   # سبک: فقط یک نوار؛ بدون سربرگ/پانویس
         main, sig = self._split_sig(text, sigs)
         lines = main.split("\n")
+        e = len(lines)
+        while e > 0 and (not lines[e - 1].strip() or visual.is_ending(lines[e - 1])):
+            e -= 1
+        trailer = lines[e:] if any(visual.is_ending(l) for l in lines[e:]) else []     # پایان‌بندی «━━━ ◆ ━━━» (visual.py) مثل امضا بیرون از کوت می‌ماند
+        if trailer:
+            lines = lines[:e]
         paras = self._paragraphs(lines)
         if not paras:
             return text
@@ -236,10 +248,10 @@ class Quote:
             if html:
                 is_head = len(paras) > 1 and len(block) <= 3 and all(self._html_head_line(l) for l in block)
             else:
-                is_head = any(render.RULE in l for l in block) or (len(block) <= 2 and block[0].lstrip(RLM + "* ").startswith(_HEAD_STARTS) and len(paras) > 1)
+                is_head = any(_has_rule(l) for l in block) or (len(block) <= 2 and block[0].lstrip(RLM + "* ").startswith(_HEAD_STARTS) and len(paras) > 1)
             if is_head:
                 head_end = first[1]                                  # سربرگ (نشان/موضوع/خط‌جداکننده/یادداشت/تیتر)
-                if len(paras) > 1 and self._note_title_block(lines[paras[1][0]:paras[1][1]], html, any(render.RULE in l for l in block)):
+                if len(paras) > 1 and self._note_title_block(lines[paras[1][0]:paras[1][1]], html, any(_has_rule(l) for l in block)):
                     head_end = paras[1][1]                           # HEADER_GAP: بعد از خطِ سربرگ یک خط خالی می‌آید؛ یادداشت/تیتر هنوز جزو سربرگ است
             foot = " ".join(lines[last[0]:last[1]]).strip()
             if len(paras) > (2 if head_end else 1) and last[1] - last[0] == 1 and ("#" in foot or "🕐" in foot) and _FOOT.match(foot):
@@ -259,7 +271,9 @@ class Quote:
             if title and rest:
                 keep_title, body = [body[0], ""], rest.split("\n")
         res = "\n".join(lines[:b0] + keep_title + self._wrap(body, html) + lines[b1:])
-        return res + "\n\n" + sig if sig else res
+        if trailer:
+            res += "\n" + "\n".join(trailer)
+        return res + ("\n" if trailer else "\n\n") + sig if sig else res
 
     @staticmethod
     def _note_title_block(block, html, rich):
@@ -271,7 +285,7 @@ class Quote:
     @staticmethod
     def _html_head_line(line):
         """خطِ سربرگِ render.to_html: «<b>نشان</b> ┃ موضوع»، «<i>یادداشت</i>»، «<b>تیتر</b>» یا فقط «🏛 موضوع»."""
-        return bool(_HTML_HEAD.match(line)) or (len(line) <= 30 and line.lstrip(RLM + " ").startswith(_TOPIC_STARTS))
+        return bool(_HTML_HEAD.match(line)) or visual.is_rule(line) or (len(line) <= 30 and line.lstrip(RLM + " ").startswith(_TOPIC_STARTS))
 
 
 def from_settings(st, extra_sigs=()):

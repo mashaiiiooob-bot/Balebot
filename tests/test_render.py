@@ -47,7 +47,7 @@ def test_plain_layout_and_signature_last():
     r = render.for_poll(TEXT, DECO, cfg(), NOW)
     p = r["plain"]
     assert p.endswith(SIG)                                          # FanoutBale._tg به همین وابسته است
-    for part in ("🔴 فوری", "🔄 تحول تازه", "🪖 نظامی", "▌ حمله به پایگاه", "📝 خلاصه‌ی یک‌خطی", "#نظامی", "🕐 ۱۴:۳۰"):
+    for part in ("🔴 فوری", "🔄 تحول تازه", "🪖 نظامی", "▌ حمله به پایگاه", "📝 خلاصه‌ی یک‌خطی", "#نظامی", "🕐 14:30"):          # ساعت با ارقام لاتین
         assert part in p, part
     assert p.index("🔴") < p.index("▌") < p.index("📝") < p.index("به گزارش") < p.index("#نظامی") < p.index("✍️")
 

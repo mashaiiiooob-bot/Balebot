@@ -129,6 +129,10 @@ jobs:
           STORY_LABEL: ${{ vars.STORY_LABEL || 'on' }}
           TOPIC_TAGS: ${{ vars.TOPIC_TAGS || 'on' }}
           TLDR_MIN_CHARS: ${{ vars.TLDR_MIN_CHARS || '700' }}
+          VISUAL_STYLE: ${{ vars.VISUAL_STYLE || 'on' }}
+          VISUAL_LABELS: ${{ vars.VISUAL_LABELS }}
+          VISUAL_ENDING: ${{ vars.VISUAL_ENDING }}
+          VISUAL_TECH: ${{ vars.VISUAL_TECH }}
           QUIET_HOURS: ${{ vars.QUIET_HOURS }}
           QUIET_MAX_IMP: ${{ vars.QUIET_MAX_IMP }}
           DIGEST: ${{ vars.DIGEST || 'on' }}

@@ -15,9 +15,10 @@
 import html as _html
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import presentation
+import visual
 
 TEXT_LIMIT = 4096
 CAPTION_LIMIT = 1024
@@ -41,8 +42,8 @@ def fa_digits(value):
 
 
 def stamp(now_utc=None):
-    """«🕐 ۱۴:۳۰» به وقت تهران."""
-    return "🕐 " + fa_digits(presentation.tehran_now(now_utc).strftime("%H:%M"))
+    """«🕐 14:30» به وقت تهران (ارقام لاتین؛ fa_digits برای مصارف دیگر می‌ماند)."""
+    return "🕐 " + presentation.tehran_now(now_utc).strftime("%H:%M")
 
 
 def topic_label(topic):
@@ -78,13 +79,20 @@ class Post:
     context: str = ""          # یادداشتِ زمینه‌ی حافظه‌ی اخبار (deco["ctx"]، فقط MEMORY_NOTE)؛ خالی = بدون اثر
     body: str = ""
     tag: str = ""         # «#سیاسی»
-    stamp: str = ""       # «🕐 ۱۴:۳۰»
+    stamp: str = ""       # «🕐 14:30»
     signature: str = ""
     note: str = ""        # «↩️ ادامه‌ی خبر ساعت ۱۴:۱۰» (STORY_REPLY)
+    # ---- سیستم طراحی بصری (visual.py)؛ پیش‌فرض‌ها = رفتار قبلی بدون هیچ تغییر ----
+    styled: bool = False  # True = سربرگ/قاب/پایان‌بندی از visual.py (head قدیمی فقط برای card.make می‌ماند)
+    lead: str = ""        # «🟧 BREAKING»؛ بخشِ پررنگ سربرگ (فقط وقتی برچسب هست)
+    labeled: bool = False # lead برچسب متنی دارد (جداکننده ┃)
+    rule: str = ""        # خط جداکننده‌ی قاب (━/─/┄/╌)
+    ending: str = ""      # «━━━ ◆ ━━━» درست قبل از امضا
 
 
-def build_post(text, deco, cfg, now_utc=None):
-    """بخش‌های پیام را از روی همان متغیرهای presentation.decorate می‌سازد (همان پرچم‌های BADGE/STORY_LABEL/TOPIC_TAGS/TLDR_MIN_CHARS)."""
+def build_post(text, deco, cfg, now_utc=None, visual_on=None):
+    """بخش‌های پیام را از روی همان متغیرهای presentation.decorate می‌سازد (همان پرچم‌های BADGE/STORY_LABEL/TOPIC_TAGS/TLDR_MIN_CHARS).
+    visual_on: None = از cfg.VISUAL_STYLE؛ متنی که قبلاً قالب بصری گرفته (visual.already_styled) دوباره قالب نمی‌گیرد."""
     text = (text or "").strip()
     deco = deco or {}
     head = []
@@ -114,7 +122,7 @@ def build_post(text, deco, cfg, now_utc=None):
     tag = presentation.hashtag(topic) if topic_on else ""
     if tag and tag in text:
         tag = ""
-    return Post(
+    post = Post(
         head=" · ".join(head),
         topic=topic_label(topic) if topic_on else "",
         title=title, summary=summary, context=" ".join(str((deco or {}).get("ctx") or "").split()), body=body, tag=tag,
@@ -122,6 +130,42 @@ def build_post(text, deco, cfg, now_utc=None):
         signature=getattr(cfg, "SIGNATURE", "") or "",
         note=" ".join(str(deco.get("reply_note") or "").split()),
     )
+    if (visual.enabled(cfg) if visual_on is None else visual_on) and not visual.already_styled(text):
+        _style(post, text, deco, cfg)
+    return post
+
+
+def _style(post, text, deco, cfg):
+    """طیف رنگی + قاب + برچسب + پایان‌بندی (visual.py) روی همان Post؛ متن/تیتر/خلاصه/بدنه/امضا دست‌نخورده.
+    موضوع فقط یک‌جا می‌آید (هشتگ پانویس): سربرگ فقط برچسبِ وضعیت دارد و مربع رنگی کنار هشتگ می‌نشیند؛
+    خبر بدون برچسب سربرگ ندارد (قابِ مینیمال)."""
+    st = visual.classify(text, deco, tech=visual.flag(cfg, "VISUAL_TECH", True), category=not post.tag)
+    post.styled, post.topic = True, ""
+    if st.labels:
+        post.lead, post.labeled, post.rule = visual.lead(st, visual.labels_lang(cfg)), True, st.rule
+    elif post.tag:
+        post.tag = st.accent + " " + post.tag
+    post.ending = st.ending if visual.flag(cfg, "VISUAL_ENDING", True) else ""
+
+
+def _header(p, esc=lambda s: s, bold="%s"):
+    """(متنِ سربرگ، خط جداکننده): حالت بصری از lead/rule، وگرنه همان سربرگ قبلی (نشان · موضوع + RULE).
+    esc/bold برای html و md؛ سربرگ بدون محتوا = ("", "")."""
+    if p.styled:
+        if not p.lead:
+            return "", ""
+        lead = bold % esc(p.lead)
+        return (lead + (SEP if p.labeled else " ") + esc(p.topic) if p.topic else lead), esc(p.rule)
+    return SEP.join(x for x in (bold % esc(p.head) if p.head else "", esc(p.topic)) if x), RULE
+
+
+def _head_block(hdr, rule, with_rule=True):
+    return "\n".join((hdr, rule)) if (hdr and with_rule and rule) else hdr
+
+
+def _tail(p, esc=lambda s: s):
+    """آخرین بلوک: پایان‌بندی (اگر هست) چسبیده به امضا؛ بدون پایان‌بندی = فقط امضا (مثل قبل)."""
+    return "\n".join(x for x in (esc(p.ending), esc(p.signature)) if x)
 
 
 def _join(blocks):
@@ -135,7 +179,7 @@ def _join(blocks):
 
 def to_plain(p):
     """فقط یونیکد؛ روی بله و تلگرام بدون هیچ پارامتر اضافه کار می‌کند."""
-    hdr = SEP.join(x for x in (p.head, p.topic) if x)
+    hdr, rule = _header(p)
     top = []
     if p.note:
         top.append(p.note)
@@ -143,20 +187,20 @@ def to_plain(p):
         top.append("▌ " + p.title)
     foot = SEP.join(x for x in (p.tag, p.stamp) if x)
     # سربرگ (خط موضوع + خط‌جداکننده‌اش) همیشه بلوکِ مستقل است؛ _join دقیقاً یک خط خالی پس از آن می‌گذارد (HEADER_GAP)
-    return _join(["\n".join((hdr, RULE)) if hdr else "", "\n".join(top), "📝 " + p.summary if p.summary else "", "🧭 " + p.context if p.context else "", p.body, foot, p.signature])
+    return _join([_head_block(hdr, rule), "\n".join(top), "📝 " + p.summary if p.summary else "", "🧭 " + p.context if p.context else "", p.body, foot, _tail(p)])
 
 
 def to_html(p, quote_min=600):
     """HTML تلگرام: هدر و تیتر بولد، خلاصه در کوت، متنِ بلند در کوتِ جمع‌شونده."""
     e = lambda s: _html.escape(s, quote=False)       # noqa: E731
-    hdr = SEP.join(x for x in ("<b>%s</b>" % e(p.head) if p.head else "", e(p.topic)) if x)
+    hdr, rule = _header(p, e, "<b>%s</b>")
     top = "\n".join(x for x in ("<i>%s</i>" % e(p.note) if p.note else "", "<b>%s</b>" % e(p.title) if p.title else "") if x)
     if p.body:
         body = "<blockquote expandable>%s</blockquote>" % e(p.body) if quote_min and len(p.body) >= quote_min else e(p.body)
     else:
         body = ""
     foot = SEP.join(x for x in (e(p.tag), e(p.stamp)) if x)
-    return _join([hdr, top, "<blockquote>📝 %s</blockquote>" % e(p.summary) if p.summary else "", "<i>🧭 %s</i>" % e(p.context) if p.context else "", body, foot, e(p.signature)])
+    return _join([_head_block(hdr, rule, with_rule=p.styled), top, "<blockquote>📝 %s</blockquote>" % e(p.summary) if p.summary else "", "<i>🧭 %s</i>" % e(p.context) if p.context else "", body, foot, _tail(p, e)])   # قدیمی: HTML خط جداکننده ندارد
 
 
 def _md(s):
@@ -166,14 +210,14 @@ def _md(s):
 
 def to_md(p):
     """مارک‌داون ساده‌ی بله (فقط بولدِ هدر و تیتر). فقط پس از آزمون probe_bale.py روشن شود."""
-    hdr = SEP.join(x for x in ("*%s*" % _md(p.head) if p.head else "", _md(p.topic)) if x)
+    hdr, rule = _header(p, _md, "*%s*")
     top = []
     if p.note:
         top.append(_md(p.note))
     if p.title:
         top.append("*%s*" % _md(p.title))
     foot = SEP.join(x for x in (_md(p.tag), _md(p.stamp)) if x)
-    return _join(["\n".join((hdr, RULE)) if hdr else "", "\n".join(top), "📝 " + _md(p.summary) if p.summary else "", "🧭 " + _md(p.context) if p.context else "", _md(p.body), foot, p.signature])
+    return _join([_head_block(hdr, rule), "\n".join(top), "📝 " + _md(p.summary) if p.summary else "", "🧭 " + _md(p.context) if p.context else "", _md(p.body), foot, _tail(p, _md)])
 
 
 def bale_markup(cfg):
@@ -207,11 +251,25 @@ def card_args(post, deco, cfg):
             "brand": getattr(cfg, "RICH_CARD_BRAND", "") or "", "font": getattr(cfg, "RICH_FONT", "") or ""}
 
 
+def _fit_post(text, deco, cfg, now_utc=None):
+    """قالب بصری هرگز پیامی را که قبلاً در سقف کپشن/متن جا می‌شد از سقف نمی‌گذراند: اول کامل، بعد بدون پایان‌بندی، بعد همان قالب قبلی."""
+    post = build_post(text, deco, cfg, now_utc)
+    if not post.styled:
+        return post
+    base = build_post(text, deco, cfg, now_utc, visual_on=False)
+    n0 = len(to_plain(base))
+    for cand in (post, replace(post, ending="")):
+        n = len(to_plain(cand))
+        if all(n <= lim or n0 > lim for lim in (CAPTION_LIMIT, TEXT_LIMIT)):
+            return cand
+    return base
+
+
 def for_poll(text, deco, cfg, now_utc=None):
     """نقطه‌ی ورود poll.forward. RICH_MODE خاموش = None (رفتار قبلی بدون هیچ تغییری)."""
     if not getattr(cfg, "RICH_MODE", False):
         return None
-    post = build_post(text, deco, cfg, now_utc)
+    post = _fit_post(text, deco, cfg, now_utc)
     extra = {}
     if str(getattr(cfg, "RICH_TG", "html") or "html").lower() == "html":
         h = to_html(post, int(getattr(cfg, "RICH_QUOTE_MIN", 600) or 0))

@@ -110,7 +110,7 @@ assert c["parse_mode"] == "HTML" and balanced(h)
 assert h.startswith("\n\n".join(HTML.split("\n\n")[:2]) + "\n\n<blockquote>📝")    # سربرگ، یک خط خالی، تیتر، بعد خلاصه‌ی بومی
 assert h.count("<blockquote") == 1                                                # بلوک بومیِ موجود تکرار نشد
 assert RLM + BAR + " متن اول خبر" in h and RLM + BAR + " پاراگراف دوم" in h and RLM + BAR + "\n" in h
-assert re.search(r"\n\n#\S+ ┃ 🕐 [۰-۹:]+\n\n" + re.escape(SIG) + r"$", h)           # پانویس و امضا بیرون
+assert re.search(r"\n\n#\S+ ┃ 🕐 [۰-۹0-9:]+\n\n" + re.escape(SIG) + r"$", h)           # پانویس و امضا بیرون
 assert not re.search(r"</blockquote>\n\n" + RLM + BAR + "\n", h)                    # کنار بلوک بومی نوارِ تنها نمی‌گذاریم
 assert eng.apply(h, "news", False, fmt="html") == h                                # idempotent
 assert quote.from_settings(settings).classify(PLAIN) == "news"
