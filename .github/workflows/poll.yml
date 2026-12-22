@@ -228,6 +228,7 @@ jobs:
           LEDGER_KEY: ${{ secrets.LEDGER_KEY }}
           LEDGER_SENDING_TTL_MIN: ${{ vars.LEDGER_SENDING_TTL_MIN }}
           SIGNATURE: ${{ vars.SIGNATURE }}
+          TG_AI_PROOFREAD: ${{ vars.TG_AI_PROOFREAD }}
           LOOP_SECONDS: ${{ vars.LOOP_SECONDS }}
           POLL_INTERVAL: ${{ vars.POLL_INTERVAL }}
           BACKFILL_LIMIT: ${{ vars.BACKFILL_LIMIT }}

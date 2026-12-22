@@ -49,6 +49,7 @@ import dup_manager # [dup_manager]
 import presentation
 import render
 import card
+import tg_ai
 import digest
 import reactions
 
@@ -231,12 +232,13 @@ def _tg_kw(bale, deco):
 
 
 async def forward(bale, message, text, tmpdir, text_only=False, deco=None):
-    caption = build_caption(_decorated(text, deco))
+    shown = await tg_ai.proofread(getattr(message, "client", None), text)   # فقط متنِ نمایشی؛ ضدتکرار همان text را می‌بیند
+    caption = build_caption(_decorated(shown, deco))
     qkw = {**_quiet_kw(deco), **_tg_kw(bale, deco)}
     _story = _story_plan(deco, text)                  # STORY_REPLY خاموش = None
     if _story:
         deco = {**deco, "reply_note": _story["note"]}
-    _rich = render.for_poll(text, deco, settings)     # RICH_MODE خاموش = None (رفتار قبلی)
+    _rich = render.for_poll(shown, deco, settings)     # RICH_MODE خاموش = None (رفتار قبلی)
     if _rich:
         caption, qkw = _rich["plain"], {**qkw, "rich": _rich["extra"]}
     if _story:
