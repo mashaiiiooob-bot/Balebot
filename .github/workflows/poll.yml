@@ -130,7 +130,7 @@ jobs:
           TOPIC_TAGS: ${{ vars.TOPIC_TAGS || 'on' }}
           TLDR_MIN_CHARS: ${{ vars.TLDR_MIN_CHARS || '700' }}
           VISUAL_STYLE: ${{ vars.VISUAL_STYLE || 'on' }}
-          VISUAL_LABELS: ${{ vars.VISUAL_LABELS }}
+          VISUAL_LABELS: 'fa'
           VISUAL_ENDING: ${{ vars.VISUAL_ENDING }}
           VISUAL_TECH: ${{ vars.VISUAL_TECH }}
           QUIET_HOURS: ${{ vars.QUIET_HOURS }}
@@ -149,7 +149,7 @@ jobs:
           TG_BTN_BALE_URL: ${{ vars.TG_BTN_BALE_URL }}
           TG_BTN_BALE_TEXT: ${{ vars.TG_BTN_BALE_TEXT }}
           TG_BTN_SHARE: ${{ vars.TG_BTN_SHARE || 'on' }}
-          TG_BTN_COLORS: ${{ vars.TG_BTN_COLORS || 'on' }}
+          TG_BTN_COLORS: 'off'
           TG_SHARE_URL: ${{ vars.TG_SHARE_URL }}
           TG_SHARE_TEXT: ${{ vars.TG_SHARE_TEXT }}
           TG_BTN_SHARE_TEXT: ${{ vars.TG_BTN_SHARE_TEXT }}
