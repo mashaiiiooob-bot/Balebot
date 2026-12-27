@@ -145,19 +145,19 @@ jobs:
           PULSE_WINDOW_H: ${{ vars.PULSE_WINDOW_H }}
           PULSE_HB_HOURS: ${{ vars.PULSE_HB_HOURS }}
           PULSE_PIN: ${{ vars.PULSE_PIN }}
-          TG_BTN_BALE: ${{ vars.TG_BTN_BALE || 'on' }}
+          TG_BTN_BALE: 'off'
           TG_BTN_BALE_URL: ${{ vars.TG_BTN_BALE_URL }}
           TG_BTN_BALE_TEXT: ${{ vars.TG_BTN_BALE_TEXT }}
-          TG_BTN_SHARE: ${{ vars.TG_BTN_SHARE || 'on' }}
+          TG_BTN_SHARE: 'off'
           TG_BTN_COLORS: 'off'
           TG_SHARE_URL: ${{ vars.TG_SHARE_URL }}
           TG_SHARE_TEXT: ${{ vars.TG_SHARE_TEXT }}
           TG_BTN_SHARE_TEXT: ${{ vars.TG_BTN_SHARE_TEXT }}
-          TG_REACTIONS: ${{ vars.TG_REACTIONS || 'on' }}
+          TG_REACTIONS: 'off'
           TG_REACT_BY_TOPIC: ${{ vars.TG_REACT_BY_TOPIC || 'on' }}
-          TG_BTN_STATS: ${{ vars.TG_BTN_STATS || 'on' }}
-          TG_BTN_SAVE: ${{ vars.TG_BTN_SAVE || 'on' }}
-          TG_BTN_FLAG: ${{ vars.TG_BTN_FLAG || 'on' }}
+          TG_BTN_STATS: 'off'
+          TG_BTN_SAVE: 'off'
+          TG_BTN_FLAG: 'off'
           TG_FLAG_THRESHOLD: ${{ vars.TG_FLAG_THRESHOLD }}
           TAIL_PATTERNS: ${{ secrets.TAIL_PATTERNS }}
           TAIL_LEARN: ${{ vars.TAIL_LEARN }}
