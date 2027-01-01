@@ -360,12 +360,10 @@ def env(monkeypatch):
     monkeypatch.setattr(settings, "MEMORY_MODE", "on")
     monkeypatch.setattr(settings, "STORY_MODE", "on")
     monkeypatch.setattr(settings, "MIN_IMPORTANCE", 4)
-    monkeypatch.setattr(settings, "MAX_PER_HOUR", 0)
     monkeypatch.setattr(settings, "MEMORY_NOTE", False)
     monkeypatch.setattr(settings, "DUP_SOLO_SIM", 0.80)
     monkeypatch.setattr(poll, "ANALYST", {"on": True})
     monkeypatch.setattr(poll, "RECENT", [])
-    monkeypatch.setattr(poll, "SENT_TS", __import__("collections").deque(maxlen=300))
     monkeypatch.setattr(poll, "AIC", None)
     monkeypatch.setattr(poll, "MEM", None)
     yield

@@ -113,7 +113,7 @@ class FC:
 class FB:
     def __init__(s): s.sent = []
     def send_text(s, c, t): s.sent.append(t)
-_S = (poll.AIC, dict(poll.ANALYST), dict(poll.SEM), dict(poll.STATS), settings.MAX_PER_HOUR, dict(poll.OUTAGE)); poll.AIC = None; poll.SEM["mode"] = "off"; settings.MAX_PER_HOUR = 0
+_S = (poll.AIC, dict(poll.ANALYST), dict(poll.SEM), dict(poll.STATS), dict(poll.OUTAGE)); poll.AIC = None; poll.SEM["mode"] = "off"
 poll.OUTAGE.update({"until": 0.0, "step": 0, "since": 0.0})      # تستِ دیگری در همین پروسه (supa_hooks) قطعیِ بله را شبیه‌سازی و رها می‌کند؛ این تست به ترتیبِ اجرا اتکا نکند
 st = mk(); b = FB(); msgs = [Msg(1, "قدیمی")]; c = FC(msgs)
 run = lambda: asyncio.run(poll.process_source(c, b, st, Ent(), tempfile.mkdtemp()))
@@ -125,6 +125,6 @@ assert len(b.sent) == 5
 with_foot = [m for m in b.sent if "ویژه‌نامه" in m]
 assert len(with_foot) == 2 and "ویژه‌نامه" in b.sent[0] and "ویژه‌نامه" in b.sent[1] and all("ویژه‌نامه" not in b.sent[i] for i in (2, 3, 4)), b.sent       # دو پیام اول نشت (مستند)؛ از سوم به بعد حذف
 assert poll.STATS.get("tail_learned_strip", 0) == 3
-poll.AIC, an_, sem_, st_, settings.MAX_PER_HOUR, out_ = _S
+poll.AIC, an_, sem_, st_, out_ = _S
 for d, v in ((poll.ANALYST, an_), (poll.SEM, sem_), (poll.STATS, st_), (poll.OUTAGE, out_)): d.clear(); d.update(v)
 print("tail learn tests ok")

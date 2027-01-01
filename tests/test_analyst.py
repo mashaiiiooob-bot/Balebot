@@ -27,7 +27,7 @@ def run(reason, ai, text="متن خبر", sig=None):
     return asyncio.run(poll.apply_analyst(reason, sig or signature(text), text, State(tempfile.mkdtemp() + "/s.json")))
 asyncio.sleep_orig = asyncio.sleep
 
-# ۱) پیام سالم و مهم → ارسال؛ اهمیت برای سقف ساعتی ثبت می‌شود
+# ۱) پیام سالم و مهم → ارسال؛ اهمیت ثبت می‌شود
 reset(); assert run(None, FakeAI(A(imp=5))) == (None, True) and poll.GATE_IMP["v"] == 5 and poll.STATS["analyst_calls"] == 1
 # ۲) ممنوع: با تأیید نظر دوم حذف؛ با مخالفت نظر دوم نه؛ بدون نظر دوم حذف (ممنوعه سخت‌گیر است)
 reset(); assert run(None, FakeAI(A(banned=True), A(banned=True))) == ("ai_banned", True) and poll.STATS["analyst_veto_confirmed"] == 1

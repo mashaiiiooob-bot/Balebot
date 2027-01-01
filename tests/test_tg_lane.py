@@ -36,11 +36,11 @@ async def drain(lane, clk, seconds=0, max_loops=400):
 def run(c): return asyncio.run(c)
 
 # ---------- ارسال متن، ضدتکرار، ماندگاری ----------
-st = mkstate(); clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@dest", st, clock=clk, min_interval=3.5)
+st = mkstate(); clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@dest", st, clock=clk)
 assert lane.submit_text("خبر ۱") and not lane.submit_text("خبر ۱")                     # در صف تکراری نیست
 assert lane.submit_text("خبر ۲")
 sl = run(drain(lane, clk)); assert [c[2] for c in bot.calls] == ["خبر ۱", "خبر ۲"] and all(c[1] == "@dest" for c in bot.calls)
-assert 3.5 in sl                                                                       # فاصله‌ی بین دو ارسال (سقف ~۲۰ در دقیقه)
+assert 3.5 not in sl                                                                   # فاصله‌ی اجباری بین دو ارسال نیست
 assert lane.counters["sent"] == 2 and st.dirty and len(st.data["tg_seen"]) == 2
 assert not lane.submit_text("خبر ۱")                                                  # بعد از ارسال هم تکراری نیست
 # ری‌استارت: state ذخیره و دوباره خوانده می‌شود → باز هم تکراری نیست
@@ -50,14 +50,14 @@ assert "خبر" not in json.dumps(st2.data["tg_seen"], ensure_ascii=False)      
 print("lane basic OK")
 
 # ---------- خطا: backoff، retry_after، بدون از دست رفتن ----------
-st = mkstate(); clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@d", st, clock=clk, min_interval=0)
+st = mkstate(); clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@d", st, clock=clk)
 bot.fail = [TgError("x", status=429, retry_after=40), TgError("x", status=403), None]
 lane.submit_text("A"); sl = run(drain(lane, clk))
 assert [c[2] for c in bot.calls] == ["A"] and lane.counters["failed_attempts"] == 2 and lane.counters["sent"] == 1
 assert max(sl) >= 10 and 30 in sl                                                      # انتظار (≤30 تکه‌تکه) برای retry_after=40 و backoff
 assert lane.last_error is None and lane.last_ok                                        # پس از موفقیت خطا پاک می‌شود
 # خرابی دائمی: بعد از max_age حذف می‌شود و چیزی دیگر را نمی‌بندد
-st = mkstate(); clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@d", st, clock=clk, min_interval=0, max_age_s=600)
+st = mkstate(); clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@d", st, clock=clk, max_age_s=600)
 bot.fail = [TgError("x", status=403)] * 50
 lane.submit_text("پیام خراب"); run(drain(lane, clk, max_loops=800))
 assert lane.counters["dropped_age"] == 1 and lane.status()["queued"] == 0 and bot.calls == []
@@ -68,7 +68,7 @@ assert lane.status()["queued"] == 3 and lane.counters["dropped_overflow"] == 2 a
 print("lane errors OK")
 
 # ---------- رسانه ----------
-st = mkstate(); clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@d", st, clock=clk, min_interval=0)
+st = mkstate(); clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@d", st, clock=clk)
 d = tempfile.mkdtemp(); f = os.path.join(d, "a.jpg"); open(f, "wb").write(b"IMG")
 assert lane.submit_media(f, "cap", "photo") and not lane.submit_media(f, "cap", "photo")
 os.remove(f)                                                                           # فایل اصلی پاک شد؛ کپی لِین کافی است
@@ -116,7 +116,7 @@ class Real:
         if self.fail: raise self.fail
         self.sent.append((c, open(p, "rb").read(), cap, k))
     def get_me(self): return {"id": 1}
-st = mkstate(); clk = Clock(); tg = FakeBot(); lane = TelegramLane(tg, "@tg", st, clock=clk, min_interval=0); real = Real()
+st = mkstate(); clk = Clock(); tg = FakeBot(); lane = TelegramLane(tg, "@tg", st, clock=clk); real = Real()
 fb = FanoutBale(real, lane, "@maklpo", signature="— SIG", tg_signature="— TGSIG")
 fb.send_text("@maklpo", "خبر\n\n— SIG"); fb.send_text("999", "⚠️ هشدار مدیر")                          # چت مدیر به تلگرام نمی‌رود
 assert real.sent == [("@maklpo", "خبر\n\n— SIG"), ("999", "⚠️ هشدار مدیر")] and lane.status()["queued"] == 1

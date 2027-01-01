@@ -28,7 +28,7 @@ NEW, DUPLICATE, UPDATE, REVIEW = "NEW", "DUPLICATE", "UPDATE", "REVIEW"
 PASS, REJECT, SKIPPED, ERROR = "PASS", "REJECT", "SKIPPED", "ERROR"
 STATUSES = (PASS, REJECT, SKIPPED, ERROR)
 # مراحل ثابت مسیر پیام؛ هر پیام برای همه‌ی آن‌ها یک ردیف دارد (مرحله‌ی اجرانشده = SKIPPED با دلیل)
-STAGES = ("classify", "semantic", "analyst", "ai", "dupmgr", "gate", "ratecap", "deliver")
+STAGES = ("classify", "semantic", "analyst", "ai", "dupmgr", "gate", "deliver")
 # شمارنده‌های poll.STATS که برای تشخیص «اجرا شد / خطا داد / نوبت نرسید» اختلافشان خوانده می‌شود
 WATCH = ("sem_calls", "sem_errors", "analyst_calls", "analyst_errors", "analyst_veto_confirmed", "ai_calls", "ai_errors",
          "ai_skipped", "gate_calls", "gate_errors")
@@ -260,8 +260,6 @@ class Trace:
             if d["ai_skipped"]:
                 return SKIPPED, "service_busy"
             return SKIPPED, ("gate_off" if not env.get("gate_on") else "not_applicable")
-        if name == "ratecap":
-            return (REJECT, after) if after else (PASS, "")
         return (REJECT, after) if after else (PASS, "")
 
     def _missing(self, name, final_reason):
@@ -278,8 +276,6 @@ class Trace:
                 return "prior_reject:" + str(r)
             if self.analysed:
                 return "decided_by_analyst"
-        if name == "ratecap" and r is not None:
-            return "prior_reject:" + str(r)
         if name == "deliver":
             return "prior_reject:" + str(final_reason)
         return "not_reached"

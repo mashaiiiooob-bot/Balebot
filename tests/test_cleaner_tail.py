@@ -101,7 +101,7 @@ class FC:
 class FB:
     def __init__(s): s.sent = []
     def send_text(s, c, t): s.sent.append(t)
-_S = (poll.AIC, dict(poll.ANALYST), dict(poll.SEM), dict(poll.STATS), settings.MAX_PER_HOUR); poll.AIC = None; poll.SEM["mode"] = "off"; settings.MAX_PER_HOUR = 0
+_S = (poll.AIC, dict(poll.ANALYST), dict(poll.SEM), dict(poll.STATS) ); poll.AIC = None; poll.SEM["mode"] = "off"
 st = State(tempfile.mkdtemp() + "/s.json"); b = FB(); msgs = [Msg(1, "قدیمی")]; c = FC(msgs)
 run = lambda: asyncio.run(poll.process_source(c, b, st, Ent(), tempfile.mkdtemp()))
 run(); before = poll.STATS["emptied_by_cleaner"]
@@ -109,6 +109,6 @@ msgs.append(Msg(2, "فوری: مدارس استان خوزستان فردا غی
 msgs.append(Msg(3, BAIT)); run()
 assert len(b.sent) == 1 and "خوزستان" in b.sent[0] and "چنلی" not in b.sent[0] and "👇" not in b.sent[0], b.sent
 assert poll.STATS["emptied_by_cleaner"] == before + 1                                                          # پیامِ فقط-تبلیغ: تهی‌شده و رد
-poll.AIC, an_, sem_, st_, settings.MAX_PER_HOUR = _S
+poll.AIC, an_, sem_, st_ = _S
 for d, v in ((poll.ANALYST, an_), (poll.SEM, sem_), (poll.STATS, st_)): d.clear(); d.update(v)
 print("cleaner tail tests ok")

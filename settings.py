@@ -43,7 +43,6 @@ PROMO_LOOP = _get("PROMO_LOOP", "off").lower()
 PROMO_TEXT = _get("PROMO_TEXT", "آیدی ما در تلگرام : @Bale_Dr")
 PROMO_INTERVAL = max(20, int(_get("PROMO_INTERVAL", "60")))      # فاصله‌ی ارسال‌ها (حداقل ۲۰ ثانیه)
 PROMO_VISIBLE = max(1, int(_get("PROMO_VISIBLE", "50")))         # مدت ماندن پیام قبل از حذف
-MAX_PER_HOUR = int(_get("MAX_PER_HOUR", "20"))   # سقف نرم ساعتی: بالاتر از آن فقط اهمیت ۵؛ دو برابر آن هیچ (۰ = خاموش)
 STRIP_URLS = _get("STRIP_URLS", "1").strip().lower() not in ("0", "off", "false", "no", "خاموش")   # حذفِ همه‌ی لینک‌ها از متنِ خروجی (هویتِ منبع)
 TAIL_PATTERNS = [l.strip() for l in _get("TAIL_PATTERNS", "").splitlines() if l.strip()]   # regexهای اضافه برای خط‌های تبلیغاتیِ انتهایی (هر خط یکی)
 STORY_MODE = _get("STORY_MODE", "off").lower()            # off | shadow | on: جلوگیری از تکرارِ «ماجرا» (ادامه‌ی بی‌اطلاعاتِ همان خبر)
@@ -67,10 +66,6 @@ MEMORY_RETENTION_H = _mem_num("MEMORY_RETENTION_H", 96)    # نگهداریِ ر
 MEMORY_MAX_STORIES = int(_mem_num("MEMORY_MAX_STORIES", 120))   # سقف رشد state
 MEMORY_REPEAT_H = _mem_num("MEMORY_REPEAT_H", 24)          # «تکرار» فقط در این پنجره حامیِ حذف است
 MEMORY_TEXT = _get("MEMORY_TEXT", "on").lower() not in ("0", "off", "false", "no")   # متنِ رمزشده برای زمینه‌ی تحلیل‌گر
-DEFER_MODE = _get("DEFER_MODE", "off").lower()           # on = پیام مهمِ ردشده به‌خاطر سقف ساعتی حذف نمی‌شود؛ در صف می‌ماند تا ظرفیت آزاد شود
-DEFER_MIN_IMP = int(_get("DEFER_MIN_IMP", "4"))           # فقط اهمیت ≥ این مقدار در صف می‌ماند
-DEFER_MAX_MIN = int(_get("DEFER_MAX_MIN", "45"))          # بیشینه‌ی ماندن در صف (دقیقه)؛ بعد از آن خبر کهنه است
-DEFER_MAX_QUEUE = int(_get("DEFER_MAX_QUEUE", "25"))      # گنجایش صف؛ سرریز = حذف کم‌اهمیت‌ترین
 # موتور هوشمند کوت (quote.py، در لایه‌ی تحویل بله): off | bar (نوار یونیکد؛ امن، بدون parse_mode) | md (خطوط «> »؛ فقط پس از آزمون probe_bale.py)
 # پیش‌فرضِ کد off است (مثل RICH_MODE)؛ workflow آن را `bar` می‌گذارد. ریپلای واقعی بله (reply_to_message_id) مستقل از این کلید و همیشه فعال است.
 QUOTE_MODE = _get("QUOTE_MODE", "off").lower()
@@ -80,20 +75,6 @@ QUOTE_BAR = _get("QUOTE_BAR", "▎")                          # نویسه‌ی 
 QUOTE_SHORT_MAX = int(_get("QUOTE_SHORT_MAX", "160"))       # پیامِ بدون امضا تا این طول = «کوتاه/سیستمی» (کوتِ سبک)
 QUOTE_RTL = _get("QUOTE_RTL", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # نوار همیشه سمت راستِ متن فارسی
 QUOTE_KINDS = _get("QUOTE_KINDS", "news,update,analysis,system")   # نوع‌هایی که کوت می‌شوند
-# نرمال‌سازی حجم (volume.py): off | shadow (فقط می‌شمارد: norm_shadow_*) | on
-NORM_MODE = _get("NORM_MODE", "off").lower()
-if NORM_MODE not in ("off", "shadow", "on"):
-    NORM_MODE = "off"
-NORM_TARGET = float(_get("NORM_TARGET", "6"))              # هدف نرخ پایدار (پیام در ساعتِ شلوغ)؛ در ساعت‌های خلوت همه می‌روند
-NORM_BURST = float(_get("NORM_BURST", "4"))                # بیشترین پیام پشت‌سرهم
-NORM_HALF_LIFE_H = float(_get("NORM_HALF_LIFE_H", "1.5"))   # نیمه‌عمرِ تخمین نرخ ورودی (ساعت)
-NORM_W_NOV = float(_get("NORM_W_NOV", "0.8"))              # وزنِ «تازگی نسبت به ارسال‌شده‌ها» در امتیاز
-NORM_W_SRC = float(_get("NORM_W_SRC", "0.25"))             # وزنِ جریمه‌ی منبعِ غالب (۰ = خاموش)
-NORM_HOLD = _get("NORM_HOLD", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # ردشده‌ها به «مرور فشرده» می‌روند، حذف نمی‌شوند
-NORM_HOLD_EVERY_H = float(_get("NORM_HOLD_EVERY_H", "3"))  # فاصله‌ی مرورِ فشرده (ساعت)
-NORM_HOLD_MIN = int(_get("NORM_HOLD_MIN", "3"))            # حداقل مورد برای ارسال مرور
-NORM_HOLD_TOP = int(_get("NORM_HOLD_TOP", "8"))            # سقفِ موردها در مرور (خبرهای فوری همیشه کامل می‌آیند)
-NORM_HOLD_URGENT_MIN = int(_get("NORM_HOLD_URGENT_MIN", "10"))   # اگر خبر فوری در صف باشد، حداقل فاصله‌ی مرور (دقیقه)
 MIN_IMPORTANCE = int(_get("MIN_IMPORTANCE", "4"))   # ۱ تا ۵؛ پیام کم‌اهمیت‌تر از این ارسال نمی‌شود (۰ = خاموش)
 DEDUPE_ENGINE = _get("DEDUPE_ENGINE", "v2").lower()   # v2 = وزن IDF + لنگر مکان/عدد؛ v1 = روش قبلی
 DROP_NOT_NEWSWORTHY = _get("DROP_NOT_NEWSWORTHY", "on").lower() not in ("0", "off", "false", "no", "خاموش")   # پیامِ «غیرخبری/بی‌ربط» به نظر تحلیل‌گر ارسال نمی‌شود

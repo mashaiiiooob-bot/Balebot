@@ -1,6 +1,6 @@
 """شورای ضدتکرار: «نظرِ همه‌ی لایه‌های ربات» را جمع می‌کند.
 
-لایه‌ها: قوانین (dedupe v2)، شباهت معنایی (embedding)، ماجرا (STORY)، سقف ساعتی و تنظیمات (MIN_IMPORTANCE).
+لایه‌ها: قوانین (dedupe v2)، شباهت معنایی (embedding)، ماجرا (STORY) و تنظیمات (MIN_IMPORTANCE).
 دو کاربرد:
   ۱) خلاصه‌ی نظرها به‌عنوان «سیگنال‌های سیستم» به تحلیل‌گر اصلی (NVIDIA و بقیه‌ی AIها) داده می‌شود تا با دانستنِ نظر بقیه تصمیم بگیرد؛
   ۲) در تأییدِ حذفِ تکراری، رأیِ «مستقل» حساب می‌شود (support): تحلیل‌گر + یک لایه‌ی غیر-LLM که موافق است.
@@ -10,7 +10,7 @@
 DUP, NEW, UNSURE = "dup", "new", "unsure"
 
 
-def gather(rules=None, sem_c=None, thr=None, story_n=0, sent_hour=0, max_hour=0, min_imp=0, memory=None):
+def gather(rules=None, sem_c=None, thr=None, story_n=0, min_imp=0, memory=None):
     """فهرست نظرها: [{layer, stance, note}]. thr = (پایین، بالا) آستانه‌های کالیبره‌ی شباهت معنایی."""
     ops = [{"layer": "rules", "stance": DUP if rules == "duplicate" else (NEW if rules is None else UNSURE),
             "note": "lexical engine v2 (IDF weights + place/number anchors) " + ("says duplicate" if rules == "duplicate" else "found no near-duplicate")}]
@@ -22,8 +22,6 @@ def gather(rules=None, sem_c=None, thr=None, story_n=0, sent_hour=0, max_hour=0,
         ops.append({"layer": "story", "stance": UNSURE, "note": f"{int(story_n)} earlier post(s) already belong to this ongoing story; only a materially new fact deserves another post"})
     if memory:
         ops.append(memory)                                  # سیگنالِ حافظه‌ی زنده‌ی اخبار (story_memory.Assessment.signal)
-    if max_hour and sent_hour >= 0.8 * max_hour:
-        ops.append({"layer": "rate", "stance": UNSURE, "note": f"channel is near its hourly cap ({int(sent_hour)}/{int(max_hour)}); drop marginal items"})
     if min_imp:
         ops.append({"layer": "policy", "stance": UNSURE, "note": f"policy: relay only news of importance >= {int(min_imp)} that adds genuinely new facts; unrelated chatter is not news"})
     return ops

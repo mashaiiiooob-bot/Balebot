@@ -8,7 +8,6 @@ import ai, channel_comments as cc, groups, tg_panel
 import telegram_out as T
 from state import State
 
-cc.GAP = 0
 NOW = [time.time()]
 REPLY = ["نظر من این است که باید منتظر تأیید منابع رسمی ماند."]
 prompts, posts, ops = [], [], []
@@ -173,7 +172,7 @@ async def main():
             if not lane._dq: break
         await asyncio.sleep(0.05); lane.stop(); await asyncio.wait_for(task, 5)
     st = State(os.path.join(tempfile.mkdtemp(), "t.json")); bot = Bot()
-    lane = T.TelegramLane(bot, "@mychan", st, clock=lambda: 1_000_000.0, min_interval=0)
+    lane = T.TelegramLane(bot, "@mychan", st, clock=lambda: 1_000_000.0)
     lane.on_published = g.cc.published; n = len(posts)
     assert lane.submit_text("خبر جدید لاین: بانک مرکزی تصمیم تازه‌ای گرفت" + TAIL)
     await drain(lane); await settle()

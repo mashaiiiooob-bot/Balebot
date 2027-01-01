@@ -34,7 +34,7 @@ def _state_hmac_fields():
     """فیلدهای state که در HMAC کل فایل شامل می‌شوند (تمام فیلدهای حیاتی)."""
     return ("version", "hmac_key_version", "checkpoints", "fails", "alerts", "seen", "metrics",
             "reset_token", "tg_seen", "dm_log", "dm_restore", "paused", "tgstats", "panel_offset",
-            "panel_last", "ai", "defer_q")
+            "panel_last", "ai", "defer_q")  # defer_q فقط برای تأیید HMAC stateهای قدیمی؛ دیگر خوانده/استفاده نمی‌شود
 
 
 class State:
@@ -44,7 +44,7 @@ class State:
         self.path = Path(path)
         self.data = {"version": STATE_VERSION, "hmac_key_version": HMAC_KEY_VERSION, "checkpoints": {}, "fails": {}, "alerts": {}, "seen": [], "metrics": {}, "reset_token": "", "tg_seen": {},
                      "dm_log": [], "dm_restore": [], # [dup_manager]
-                     "paused": False, "tgstats": [], "panel_offset": 0, "panel_last": {}, "ai": {}, "defer_q": []}
+                     "paused": False, "tgstats": [], "panel_offset": 0, "panel_last": {}, "ai": {}}
         self.data["reactions"] = {}   # شمارنده‌ی واکنش‌های زیر پست (reactions.py): فقط عدد و HMAC کوتاه؛ عمداً بیرون HMAC کل state
         self.data["ledger"] = {}   # دفتر تحویل (outbox.py): فقط هش؛ عمداً در فهرست HMAC نیست تا بازگشت به نسخه‌ی قدیمی state را دور نیندازد
         self.dirty = False
@@ -94,7 +94,6 @@ class State:
                         self.data["panel_offset"] = int(loaded.get("panel_offset", 0) or 0)
                         self.data["panel_last"] = dict(loaded.get("panel_last", {}))
                         self.data["hmac_key_version"] = loaded.get("hmac_key_version", HMAC_KEY_VERSION)
-                        self.data["defer_q"] = loaded.get("defer_q", [])
                         dup_manager.load_into(self.data, loaded) # [dup_manager]
                         led = loaded.get("ledger")
                         if isinstance(led, dict):

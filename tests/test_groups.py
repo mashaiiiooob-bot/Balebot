@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 os.environ["CHANNEL_COMMENT_MODE"] = "thread"          # این تست‌ها کامنت در گروه گفتگو را می‌سنجند (حالت channel در test_channel_mode)
 import ai, channel_comments, groups
-channel_comments.GAP = 0; channel_comments.DEFAULT_CHANNEL = ""              # بدون کانال پیش‌فرض: این تست getChat نمی‌خواهد
+channel_comments.DEFAULT_CHANNEL = ""              # بدون کانال پیش‌فرض: این تست getChat نمی‌خواهد
 #                                                  # فاصله‌ی ۸ثانیه‌ای بین کامنت‌ها در تست صفر
 TAIL = " و بازار واکنش نشان داد و کارشناسان تحلیل کردند"        # پست‌ها باید ≥ MIN_CHARS باشند
 from state import State
@@ -65,7 +65,7 @@ async def main():
     assert "قرار ما جمعه است" in prompts[-1] and sent[-1]["text"] == "جمعه &lt;است&gt;"
     k = len(prompts); await say("@mybotx سلام", uid=4); await say("/ai@otherbot x", uid=4); assert len(prompts) == k
     NOW[0] += 20; await say("ادامه بده", reply_bot=True); assert len(prompts) == k + 1
-    await say("/ai دوباره"); assert len(prompts) == k + 1 and "⏳" in sent[-1]["text"]   # فاصله‌ی هر کاربر
+    await say("/ai دوباره"); assert len(prompts) == k + 2   # بدون فاصله‌ی اجباری هر کاربر
 
     due = dt.datetime.fromtimestamp(NOW[0], groups.TEHRAN) + dt.timedelta(days=60)
     REPLY[0] = json.dumps({"action": "schedule", "due": f"{due:%Y-%m-%d %H:%M}", "task": "نتیجه قرار را گزارش کن", "reply": "ok"})
@@ -93,7 +93,7 @@ async def main():
     chain = prompts[-1].split("reply chain you are continuing")[1]
     assert "رنگ من آبی است" in chain and "پاسخ اول" in chain and sent[-1]["reply_parameters"]["message_id"] == n[0]
     # پست چنل که خودکار به گروه فوروارد شده: تحلیل ربات به صورت ریپلای (کامنت) روی همان پست
-    assert groups.PER_HOUR == 300
+    assert not hasattr(groups, "PER_HOUR")
     async def channel_post(text, chat=-5, age=0, title="چنل خبر"):
         n[0] += 1
         await g.on_message({"chat": {"id": chat, "type": "supergroup"}, "from": {"id": 777000, "first_name": "Telegram"}, "sender_chat": {"id": -100123, "title": title},
@@ -110,9 +110,8 @@ async def main():
     await channel_post("پست گروه غیرفعال" + TAIL, chat=-6); assert len(sent) == k              # گروه فعال‌نشده
     panel.ai.providers = []; await channel_post("بدون مدل" + TAIL); assert len(sent) == k      # بدون مدل: هیچ پیام خطایی برای پست چنل
     panel.ai.providers = [q]
-    g.hits[-5].clear(); g.hits[-5].extend([NOW[0]] * 299); await channel_post("آخرین سهمیه" + TAIL); assert len(sent) == k + 1
-    k = len(sent); await channel_post("بیش از سقف" + TAIL); assert len(sent) == k              # ۳۰۰ در ساعت؛ بیشتر بی‌صدا رد می‌شود
-    g.hits[-5].clear()
+    await channel_post("بدون سقف ساعتی" + TAIL); assert len(sent) == k + 1
+    k = len(sent); await channel_post("باز هم بدون سقف" + TAIL); assert len(sent) == k + 1
     # تگ کردن اعضا
     async def speak(gr, text, uid, uname=None, chat=-5):
         n[0] += 1

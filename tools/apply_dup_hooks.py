@@ -57,7 +57,6 @@ _BLOCK = [
     (12, 'raise LookupError("empty after cleaning")'),
     (8, "await forward(bale, m, text, tmpdir, text_only)   # استثنا = ارسال نشده/نامعلوم؛ فقط بازگشت عادی یعنی موفق"),
     (8, "state.add_seen(signature(text), time.time())"),
-    (8, "SENT_TS.append(time.time())"),
     (0, ""),
     (4, "try:"),
     (8, "n = await DUPMGR.process_restores(state, fetch, send)"),
@@ -85,7 +84,6 @@ POLL = [
     (r"\s*reason = await apply_gate\(text, state\)\s*", "after", [(0, '_dm.step("gate", reason, env=_dm_env())')]),
     (r"\s*if reason is None and settings\.STORY_MODE != \"off\" and GATE_IMP\[\"v\"\] is None and STORY_META\[\"n\"\] >= settings\.STORY_UNCHECKED_MIN:\s*", "before",
      [(0, 'if reason in (None, "duplicate"):'), (4, REVIEW), (4, '_dm.step("dupmgr", reason)')]),
-    (r"\s*reason = rate_limit_reason\(GATE_IMP\[\"v\"\], time\.time\(\)\)\s*", "after", [(0, '_dm.step("ratecap", reason)')]),
     (r"\s*STATS\[reason\] \+= 1\s*", "after", [(0, "_dm.finish(state, reason)")]),
     (r"\s*STATS\[\"sent\"\] \+= 1\s*", "after", [(0, "_dm.finish(state, None)")]),
     (r"\s*STATS\[\"failed\"\] \+= 1\s*", "after", [(0, '_dm.finish(state, "failed")')]),
@@ -95,8 +93,8 @@ POLL = [
 ]
 STATE = [
     (r"from pathlib import Path\s*", "after", [(0, "import dup_manager")]),
-    (r"\s*\"paused\": False, \"tgstats\": \[\], \"panel_offset\": 0, \"panel_last\": \{\}, \"ai\": \{\}, \"defer_q\": \[\]\}\s*", "before", [(0, '"dm_log": [], "dm_restore": [],')]),
-    (r"\s*self\.data\[\"defer_q\"\] = loaded\.get\(\"defer_q\", \[\]\)\s*", "after", [(0, "dup_manager.load_into(self.data, loaded)")]),
+    (r"\s*\"paused\": False, \"tgstats\": \[\], \"panel_offset\": 0, \"panel_last\": \{\}, \"ai\": \{\}\}\s*", "before", [(0, '"dm_log": [], "dm_restore": [],')]),
+    (r"\s*self\.data\[\"hmac_key_version\"\] = loaded\.get\(\"hmac_key_version\", HMAC_KEY_VERSION\)\s*", "after", [(0, "dup_manager.load_into(self.data, loaded)")]),
 ]
 PANEL = [
     (r"import tg_stats\s*", "after", [(0, "import dup_panel")]),

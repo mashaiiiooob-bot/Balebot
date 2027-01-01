@@ -2,7 +2,6 @@
 
 - فقط در گروه‌هایی کار می‌کند که TG_ADMIN_IDS با /enable فعال کرده باشد؛ بقیه حتی ذخیره نمی‌شوند.
 - همه‌ی اعضا: ریپلای به ربات، @نام‌ربات یا /ai. متن پیام‌ها در state عمومی یا لاگ نوشته نمی‌شود.
-- سقف مصرف هر گروه در ساعت، تا سهمیه‌ی فیلتر خبر تمام نشود.
 """
 import asyncio
 import collections
@@ -23,8 +22,6 @@ import channel_comments
 import model_pick
 
 TEHRAN = dt.timezone(dt.timedelta(hours=3, minutes=30))
-PER_HOUR = 300           # پاسخ در هر گروه در ساعت (شامل تحلیل پست‌های چنل)
-PER_USER_GAP = 3         # ثانیه
 MAX_TAGS = 10            # حداکثر منشن عضو در هر پیام ربات
 ROSTER_MAX = 200         # اعضای شناخته‌شده‌ی هر گروه در حافظه
 USERNAME = re.compile(r"[A-Za-z0-9_]{3,32}")
@@ -135,8 +132,6 @@ class Groups:
         self.panel, self.store, self.clock = panel, store, clock
         self.enabled, self.loaded = set(), 0.0
         self.me, self.username = None, ""
-        self.hits = collections.defaultdict(collections.deque)
-        self.last_user = {}
         self.roster = collections.defaultdict(collections.OrderedDict)   # chat -> {uid: (name, username)}
         self.tasks = set()
         self.slots = asyncio.Semaphore(2)
@@ -416,15 +411,6 @@ class Groups:
         if not request.strip():
             await self.send(chat, "بعد از /ai درخواستت را بنویس.", mid)
             return
-        now = self.clock()
-        hits = self.hits[chat]
-        while hits and now - hits[0] > 3600:
-            hits.popleft()
-        if len(hits) >= PER_HOUR or now - self.last_user.get((chat, uid), 0) < PER_USER_GAP or len(self.tasks) >= 6:
-            await self.send(chat, "⏳ درخواست‌ها زیاد است؛ کمی بعد دوباره بفرست.", mid)
-            return
-        hits.append(now)
-        self.last_user[(chat, uid)] = now
         self.spawn(self.answer(chat, uid, mid, name, request, parent))
 
     @staticmethod

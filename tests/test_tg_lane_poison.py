@@ -27,7 +27,7 @@ async def drain(lane, clk, max_loops=600):
     await asyncio.sleep(0.05); lane.stop(); await asyncio.wait_for(task, 5)
     return sleeps
 def media_file(): p = os.path.join(tempfile.mkdtemp(), "v.mp4"); open(p, "wb").write(b"x" * 10); return p
-def setup(): clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@d", mk(), clock=clk, min_interval=3.5); return clk, bot, lane
+def setup(): clk = Clock(); bot = FakeBot(); lane = TelegramLane(bot, "@d", mk(), clock=clk); return clk, bot, lane
 E400 = lambda kind="media_invalid": TgError("x", status=400, kind=kind)
 
 # ---- ۱) بازتولید باگ: پیامِ خراب سرِ صف، بقیه پشتش گیر نمی‌کنند (قبلاً تا ۳ ساعت)
@@ -37,7 +37,7 @@ bot.fail = [E400("other")]
 sl = asyncio.run(drain(lane, clk))
 assert [c[1] for c in bot.calls] == ["پیام سالم ۱", "پیام سالم ۲"], bot.calls
 assert lane.counters["dropped_permanent"] == 1 and lane.counters["failed_attempts"] == 1 and lane.status()["queued"] == 0
-assert clk.t - t0 < 30 and max(sl) <= 3.5, (clk.t - t0, sl)                          # چند ثانیه، نه ساعت؛ بدون backoff ۵/۱۰/۲۰.. ثانیه‌ای
+assert clk.t - t0 < 30 and not sl, (clk.t - t0, sl)                                  # بدون فاصله‌ی اجباری و بدون backoff
 
 # ---- ۲) رسانه‌ی نپذیرفته‌شده: خبر از دست نمی‌رود؛ کپشن به‌صورت متن، و بعدی‌ها بدون تأخیر
 clk, bot, lane = setup(); t0 = clk.t
@@ -46,7 +46,7 @@ bot.fail = [E400("media_invalid")]
 sl = asyncio.run(drain(lane, clk))
 assert bot.calls == [("text", "خبر مهم همراه ویدئو"), ("text", "بعدی")], bot.calls
 assert lane.counters["media_to_text"] == 1 and lane.counters["dropped_permanent"] == 0 and lane.counters["sent"] == 2
-assert clk.t - t0 < 30 and max(sl) <= 3.5
+assert clk.t - t0 < 30 and not sl
 assert not [f for f in os.listdir(lane._tmp)], "فایل رسانه باید پاک شود"                 # نشتِ فایل موقت نیست
 
 # ---- ۳) رسانه‌ی بدون کپشن که نپذیرفته شد: حذف (چیزی برای نگه‌داشتن نیست)؛ ۴۱۳ هم همین‌طور

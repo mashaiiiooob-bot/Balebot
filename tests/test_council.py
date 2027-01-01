@@ -7,11 +7,11 @@ from dedupe import signature
 from state import State
 
 # ---- gather/render/support: فقط عدد و برچسب
-ops = council.gather(rules="duplicate", sem_c=0.93, thr=(0.6, 0.9), story_n=2, sent_hour=17, max_hour=20, min_imp=4)
-assert [o["layer"] for o in ops] == ["rules", "semantic", "story", "rate", "policy"]
+ops = council.gather(rules="duplicate", sem_c=0.93, thr=(0.6, 0.9), story_n=2, min_imp=4)
+assert [o["layer"] for o in ops] == ["rules", "semantic", "story", "policy"]
 assert council.support(ops) == 2
 txt = council.render(ops)
-assert "SYSTEM SIGNALS" in txt and "0.93" in txt and "hourly cap" in txt and "2 earlier post" in txt
+assert "SYSTEM SIGNALS" in txt and "0.93" in txt and "hourly cap" not in txt and "2 earlier post" in txt
 assert council.support(council.gather(rules=None, sem_c=0.5, thr=(0.6, 0.9))) == 0
 assert council.support(council.gather(rules="duplicate", sem_c=None)) == 1
 assert council.render([]) == ""

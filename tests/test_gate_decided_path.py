@@ -18,8 +18,8 @@ class FB:
     def __init__(s): s.sent = []
     def send_text(s, c, t): s.sent.append(t)
 
-_S = (poll.AIC, dict(poll.ANALYST), dict(poll.STATS), dict(poll.GATE_IMP), poll.apply_semantic, poll.apply_gate, poll.apply_analyst_and_gate, settings.MAX_PER_HOUR, settings.MIN_IMPORTANCE, dict(poll.OUTAGE))
-poll.OUTAGE.update({"until": 0.0, "step": 0, "since": 0.0}); settings.MAX_PER_HOUR = 0
+_S = (poll.AIC, dict(poll.ANALYST), dict(poll.STATS), dict(poll.GATE_IMP), poll.apply_semantic, poll.apply_gate, poll.apply_analyst_and_gate, settings.MIN_IMPORTANCE, dict(poll.OUTAGE))
+poll.OUTAGE.update({"until": 0.0, "step": 0, "since": 0.0})
 
 def scenario(sem, gate_result=("ad",), combined=None):
     """sem: (reason, decided) از مرحله‌ی معنایی؛ gate_result: دلیلی که دروازه‌ی جدا برمی‌گرداند؛ combined: (reason, analysed) از مسیر ادغام‌شده."""
@@ -51,6 +51,6 @@ b, c = scenario((None, False), combined=(None, True));    assert len(b.sent) == 
 b, c = scenario(("duplicate", True), gate_result=(None,))
 assert b.sent == [] and c["combined"] == 0, (b.sent, c)
 
-(poll.AIC, an_, st_, gi_, poll.apply_semantic, poll.apply_gate, poll.apply_analyst_and_gate, settings.MAX_PER_HOUR, settings.MIN_IMPORTANCE, out_) = _S
+(poll.AIC, an_, st_, gi_, poll.apply_semantic, poll.apply_gate, poll.apply_analyst_and_gate, settings.MIN_IMPORTANCE, out_) = _S
 for d, v in ((poll.ANALYST, an_), (poll.STATS, st_), (poll.GATE_IMP, gi_), (poll.OUTAGE, out_)): d.clear(); d.update(v)
 print("gate decided-path tests ok")

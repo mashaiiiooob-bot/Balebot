@@ -26,7 +26,6 @@ DEFAULT_CHANNEL = "@bale_dr"   # کانال پیش‌فرض (TG_COMMENT_CHANNELS
 MAX_AGE = 3600           # پست قدیمی‌تر (مثلاً بعد از ری‌استارت) کامنت نمی‌گیرد
 MODES = ("channel", "thread", "both")
 MIN_CHARS = 40           # پست کوتاه‌تر (سلام، لینک تنها، ...) کامنت نمی‌گیرد
-GAP = 8                  # ثانیه بین دو کامنت؛ سقف تلگرام برای هر گروه حدود ۲۰ پیام در دقیقه است
 RECENT = 8               # چند پست اخیر چنل برای زمینه‌ی نظر (فقط در حافظه‌ی پروسه، نه در state عمومی)
 REFRESH_OK, REFRESH_BAD = 900, 120
 PREFIX = "🤖 نظر ربات:\n"
@@ -88,7 +87,7 @@ class ChannelComments:
         self.recent = collections.defaultdict(lambda: collections.deque(maxlen=RECENT))
         self.seen_at = {}                         # chat -> آخرین پست خودکارفوروارد دیده‌شده
         self.mine = collections.OrderedDict()     # (چت, message_id) کامنت‌های خودِ ربات؛ فوروارد برگشتی‌شان نباید دوباره کامنت بگیرد
-        self.next_at, self.sent, self.last = 0.0, 0, 0.0
+        self.sent, self.last = 0, 0.0
 
     @property
     def on(self):
@@ -173,9 +172,8 @@ class ChannelComments:
         return chat in self.g.enabled or self.linked.get(chat) == channel
 
     def dispatch(self, kind, target, reply_mid, title, text):
-        """kind: channel = ریپلای داخل چنل | thread = ریپلای در گروه گفتگو. تکراری/اسپم/کوتاه/سقف ساعتی را رد می‌کند و
+        """kind: channel = ریپلای داخل چنل | thread = ریپلای در گروه گفتگو. تکراری/اسپم/کوتاه را رد می‌کند و
         کامنت را در پس‌زمینه زمان‌بندی می‌کند. True = زمان‌بندی شد."""
-        import groups
         key = (kind, target, reply_mid)
         if key in self.done or (target, reply_mid) in self.mine:
             return False
@@ -187,13 +185,6 @@ class ChannelComments:
             return False
         before = tuple(self.recent[target])
         self.recent[target].append(text[:500])
-        now = self.g.clock()
-        hits = self.g.hits[target]
-        while hits and now - hits[0] > 3600:
-            hits.popleft()
-        if len(hits) >= groups.PER_HOUR or len(self.g.tasks) >= 6:       # بی‌صدا؛ کامنت نباید جای را شلوغ کند
-            return False
-        hits.append(now)
         self.g.spawn(self.comment(kind, target, reply_mid, title, text, before))
         return True
 
@@ -232,18 +223,10 @@ class ChannelComments:
             return False                                    # چنل دیگری که ربات در آن منتشر می‌کند (TG_DESTINATION متفاوت) کامنت نمی‌گیرد
         return self.dispatch("channel", int(ch["id"]), int(mid), str(ch.get("title") or "چنل")[:60], text)
 
-    async def pace(self):
-        now = self.g.clock()
-        wait = self.next_at - now
-        self.next_at = max(now, self.next_at) + GAP
-        if wait > 0:
-            await asyncio.sleep(wait)
-
     async def comment(self, kind, target, reply_mid, title, text, before):
         import groups
         g = self.g
         async with g.slots:
-            await self.pace()
             now = dt.datetime.fromtimestamp(g.clock(), groups.TEHRAN)
             enabled = kind == "thread" and target in g.enabled          # حافظه‌ی گروه فقط برای گروه‌های /enable شده
             memory = await g.memory(target, text, 0, None) if enabled else (lambda p: "MEMORY\n(none)\n")

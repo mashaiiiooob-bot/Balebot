@@ -29,7 +29,7 @@ NEW و UPDATE و REVIEW همیشه منتشر می‌شوند. **DUPLICATE فق�
 یا خطای داخلی خودِ مدیر در حالت `on` = انتشار. اختلاف نظر مدل‌ها (نظر دوم مخالف) از قبل به انتشار می‌انجامد.
 
 ## مراحل هر پیام (۸ ردیف ثابت)
-`classify > semantic > analyst > ai > dupmgr > gate > ratecap > deliver`؛ هر ردیف یکی از **PASS / REJECT / SKIPPED / ERROR** با دلیل است
+`classify > semantic > analyst > ai > dupmgr > gate > deliver`؛ هر ردیف یکی از **PASS / REJECT / SKIPPED / ERROR** با دلیل است
 (مثلاً `SKIPPED:prior_reject:not_news`، `SKIPPED:semantic_off`، `ERROR:analyst_failed`، `REJECT:duplicate:confirmed`). اجرا/خطا/نوبت‌نرسیدنِ مراحل
 از اختلاف شمارنده‌های `STATS` تشخیص داده می‌شود. رکورد در `state.data["dm_log"]` (آخرین ۲۰۰ پیام) است: شناسه، منبع (HMAC)، مراحل، تصمیم/دلیل/شباهت.
 **متن پیام هرگز در state یا لاگ عمومی نیست** (فهرست کلیدهای مجاز ثابت است). کلیدهای dm_* در `status.json` فقط عددند.

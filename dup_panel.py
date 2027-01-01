@@ -17,7 +17,7 @@ _OUT = {"sent": "ارسال شد", "failed": "ارسال ناموفق", "restore
 _DEC = {dm.NEW: "مستقل", dm.DUPLICATE: "تکرار", dm.UPDATE: "تکمیلی", dm.REVIEW: "مشکوک"}
 _ST = {dm.PASS: "✅ عبور", dm.REJECT: "⛔ رد", dm.SKIPPED: "⏭ اجرا نشد", dm.ERROR: "⚠️ خطا"}
 _STAGE = {"classify": "قوانین", "semantic": "معنایی", "analyst": "تحلیل‌گر", "ai": "هوش مصنوعی", "dupmgr": "مدیر تکراری",
-          "gate": "دروازه", "ratecap": "سقف ساعتی", "deliver": "ارسال"}
+          "gate": "دروازه", "deliver": "ارسال"}
 _WHY = {"strong_evidence": "شاهد قوی", "exact_text": "متن یکسان", "llm_confirmed": "تأیید تحلیل‌گر و نظر دوم", "lexical_high": "شباهت واژگانی بالا",
         "semantic_and_lexical": "شباهت معنایی و واژگانی", "new_numbers": "عدد تازه", "new_places": "مکان تازه",
         "correction_or_followup": "اصلاحیه/پیگیری", "ai_unavailable": "خطا/ناتوانی AI (تردید)", "llm_only": "فقط نظر LLM (کافی نیست)",
@@ -174,7 +174,7 @@ def council_page(panel):
              f"تحلیل‌گر: <b>{esc(mode('ANALYST_MODE', 'on'))}</b> | شورا: <b>{'on' if settings.COUNCIL else 'off'}</b>",
              f"معنایی: <b>{esc(mode('SEMANTIC_MODE', 'on'))}</b> | موتور واژگانی: <b>{esc(settings.DEDUPE_ENGINE)}</b> | حافظه‌ی چندروزه: <b>{esc(mode('ADMIN_BRAIN', 'off'))}</b> | "
              f"مدیر تکراری: <b>{esc(mode('DUP_MANAGER', 'shadow'))}</b>",
-             f"سیاست: حداقل اهمیت {settings.MIN_IMPORTANCE} | سقف ساعتی {settings.MAX_PER_HOUR} | حذف بی‌ربط: {'بله' if settings.DROP_NOT_NEWSWORTHY else 'خیر'} | "
+             f"سیاست: حداقل اهمیت {settings.MIN_IMPORTANCE} | حذف بی‌ربط: {'بله' if settings.DROP_NOT_NEWSWORTHY else 'خیر'} | "
              f"تأیید مستقل ≥ {settings.DUP_SOLO_SIM}",
              f"سرویس‌های AI سالم ({len(good)}): " + (esc("، ".join(good)) if good else "—") + (f"\nناسالم: {esc('، '.join(bad))}" if bad else ""),
              f"تحلیل‌ها: {t.get('analyst_calls', 0)} | با سیگنال شورا: {t.get('council_hints', 0)} | حذف تأییدشده: {t.get('analyst_veto_confirmed', 0)} | "

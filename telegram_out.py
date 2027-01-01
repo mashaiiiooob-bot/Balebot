@@ -5,7 +5,7 @@
   (مثلاً ادمین‌نبودن ربات) هرگز ارسال بله را نمی‌بندد.
 - ضدتکرار: کلید هش‌شده‌ی محتوا (بدون خود متن) در state ماندگار است؛ اگر بله شکست بخورد و پیام دوباره امتحان شود،
   دوباره به تلگرام نمی‌رود.
-- رعایت سقف تلگرام برای کانال (~۲۰ پیام در دقیقه) و `retry_after`؛ backoff؛ حذف پیام‌های بسیار قدیمی؛ سقف صف.
+- رعایت `retry_after` تلگرام و backoff خطا؛ حذف پیام‌های بسیار قدیمی؛ سقف صف.
 - توکن و متن پیام هرگز در لاگ/خطا نمی‌آید.
 """
 import asyncio
@@ -144,11 +144,11 @@ def _file_hash(path):
 class TelegramLane:
     """صف ارسال به تلگرام؛ یک coroutine (run) آن را در حلقه‌ی asyncio اصلی تخلیه می‌کند."""
 
-    def __init__(self, bot, chat, state, min_interval=3.5, max_age_s=3 * 3600, cap=300, seen_ttl_s=86400,
+    def __init__(self, bot, chat, state, max_age_s=3 * 3600, cap=300, seen_ttl_s=86400,
                  seen_cap=3000, clock=time.time, sleep=None):
         self.bot, self.chat, self.state = bot, chat, state
         self.seen = state.data.setdefault("tg_seen", {})
-        self.min_interval, self.max_age_s, self.cap = min_interval, max_age_s, cap
+        self.max_age_s, self.cap = max_age_s, cap
         self.seen_ttl_s, self.seen_cap, self.clock = seen_ttl_s, seen_cap, clock
         self._sleep = sleep or asyncio.sleep
         self._dq = collections.deque()
@@ -157,7 +157,6 @@ class TelegramLane:
         self._loop = None
         self._event = None
         self._stop = False
-        self._last_send = 0.0
         self._tmp = tempfile.mkdtemp(prefix="tglane_")
         self.counters = collections.Counter()
         self.last_error = None
@@ -370,11 +369,7 @@ class TelegramLane:
             if item["next"] > now:
                 await self._sleep(min(item["next"] - now, 30))
                 continue
-            gap = self._last_send + self.min_interval - now
-            if gap > 0:
-                await self._sleep(gap)
             err = await asyncio.to_thread(self._send, item)
-            self._last_send = self.clock()
             if err is None:
                 self._finish(item)
                 self._remember(item["key"], self.clock())

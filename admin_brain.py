@@ -298,7 +298,7 @@ def digest_url(admin_url=""):
 
 
 _LABELS = {"duplicate": "تکراری", "ad": "تبلیغ", "ai_ad": "تبلیغ (هوش مصنوعی)", "dropword": "کلمه‌ی ممنوعه", "ai_banned": "ممنوعه (هوش مصنوعی)",
-           "not_news": "غیرخبری", "contest": "مسابقه", "low_importance": "کم‌اهمیت", "not_newsworthy": "بی‌ربط/غیرخبری", "rate_cap": "سقف ساعتی", "profanity": "ناسزا", "no_text": "بدون متن",
+           "not_news": "غیرخبری", "contest": "مسابقه", "low_importance": "کم‌اهمیت", "not_newsworthy": "بی‌ربط/غیرخبری", "profanity": "ناسزا", "no_text": "بدون متن",
            "emptied_by_cleaner": "تهی‌شده پس از پاک‌سازی",
            "story_followup": "ادامه‌ی بی‌اطلاعاتِ همان ماجرا", "story_unchecked": "ماجرای شلوغِ بدون بررسی AI"}
 
@@ -317,7 +317,6 @@ def render_digest(data):
     total = sum(cur.values())
     sent = cur.get("sent", 0)
     dup = cur.get("duplicate", 0)
-    cap = data.get("cap") or {}
     mem = data.get("mem") or {}
     lines = [f"📊 گزارش ادمین ({h} ساعت اخیر)",
              f"دریافت: {total} | منتشر: {sent} ({round(100 * sent / total) if total else 0}٪){_delta(sent, prev.get('sent', 0))}",
@@ -325,14 +324,6 @@ def render_digest(data):
     rej = sorted(((k, v) for k, v in cur.items() if k != "sent"), key=lambda kv: -kv[1])[:5]
     if rej:
         lines.append("دلیل‌های اصلیِ ردشدن: " + "، ".join(f"{_LABELS.get(k, k)} {v}" for k, v in rej))
-    d, d4 = int(cap.get("dropped") or 0), int(cap.get("dropped4") or 0)
-    if d:
-        lines.append(f"⚠️ به‌خاطر سقف ساعتی {d} پیام دور ریخته شد که {d4} تاشون اهمیت ۴ یا بالاتر داشتند.")
-        peaks = [f"{p['h']:02d}:00 UTC ({p['dropped']} حذف در برابر {p['sent']} ارسال)" for p in (data.get("peak") or []) if p.get("dropped")]
-        if peaks:
-            lines.append("ساعت‌های اوج: " + "، ".join(peaks))
-    else:
-        lines.append("✅ هیچ پیامی به‌خاطر سقف ساعتی از دست نرفت.")
     lines.append(f"حافظه‌ی چندروزه: {mem.get('total', 0)} پیام ثبت‌شده در این بازه"
                  + (f"، {mem.get('sent_no_emb')} ارسال‌شده بدون بردار" if mem.get("sent_no_emb") else ""))
     return "\n".join(lines)

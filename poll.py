@@ -42,7 +42,6 @@ import keypool
 import supa_sink
 import tail_learn
 import story_memory
-import volume
 import council
 import admin_brain
 import dup_manager # [dup_manager]
@@ -59,17 +58,12 @@ log = logging.getLogger("balebot")
 # شمارنده‌های بی‌نام (فقط عدد) برای عیب‌یابی؛ در status.json نوشته می‌شود
 STATS = {"seen": 0, "no_text": 0, "emptied_by_cleaner": 0, "ad": 0, "dropword": 0, "profanity": 0, "not_news": 0, "contest": 0, "duplicate": 0, "sent": 0, "failed": 0,
          "ai_banned": 0, "ai_ad": 0, "gate_calls": 0, "gate_errors": 0, "sh_gate_banned": 0, "sh_gate_ad": 0,
-         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "table_runs": 0, "table_members": 0, "table_split": 0, "table_fallback": 0, "council_solo_confirm": 0, "rate_cap": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "deferred": 0, "defer_sent": 0, "defer_expired": 0, "defer_dropped": 0, "defer_dup": 0, "defer_failed": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
-         "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0, "ledger_dup": 0, "delivery_unknown": 0,
-         "norm_rate": 0, "norm_burst": 0, "norm_shadow_rate": 0, "norm_shadow_burst": 0, "norm_held": 0, "norm_held_sent": 0}
+         "analyst_calls": 0, "analyst_errors": 0, "analyst_rescued": 0, "analyst_veto_confirmed": 0, "analyst_veto_overruled": 0, "sem_calls": 0, "sem_errors": 0, "sem_dup": 0, "sem_new": 0, "sem_llm": 0, "sem_rescued": 0, "sem_caught": 0, "sem_vetoed": 0, "dup_v1_only": 0, "dup_v2_only": 0, "low_importance": 0, "not_newsworthy": 0, "council_hints": 0, "table_runs": 0, "table_members": 0, "table_split": 0, "table_fallback": 0, "council_solo_confirm": 0, "story_followup": 0, "story_followup_shadow": 0, "story_unchecked": 0, "story_unchecked_shadow": 0, "sh_gate_low": 0, "imp_1": 0, "imp_2": 0, "imp_3": 0, "imp_4": 0, "imp_5": 0, "bale_outage": 0, "too_old": 0, "ai_calls": 0, "ai_errors": 0, "ai_skipped": 0, "ai_rescued": 0, "ai_caught": 0,
+         "brain_errors": 0, "brain_shadow_would_dup": 0, "sh_dup_ai_dup": 0, "sh_dup_ai_new": 0, "sh_new_ai_dup": 0, "sh_new_ai_new": 0, "ledger_dup": 0, "delivery_unknown": 0}
 AIC = None
 DIGEST_STORE = digest.Digest()   # مرور دوره‌ای خبرهای مهم (فقط RAM؛ digest.py)
-NORM = volume.from_settings(settings)          # نرمال‌ساز حجم (volume.py)؛ NORM_MODE=off ⇒ هیچ اثری ندارد
-HELD_STORE = digest.Digest(cap=120)            # خبرهای ردشده توسط نرمال‌ساز؛ به‌جای حذف، در «مرور فشرده» می‌آیند (فقط RAM)
-NORM_LAST = {"s": None, "info": None}          # امتیاز/وضعیتِ آخرین تصمیم (برای نگه‌داشتن در مرور و عیب‌یابی)
 ANALYST = {"on": False}   # تحلیل کامل در یک بار خواندن (جایگزین پرسش‌های جدای دروازه/تکراری)
 SEM = {"olds": [], "c": None, "emb": None, "mem": semantic.Memory(), "cal": semantic.Calibrator(), "mode": "off", "vec": None, "top": None}   # معنایی (فقط RAM + کالیبراسیون)
-SENT_TS = deque(maxlen=300)   # زمان ارسال‌های اخیر (برای سقف ساعتی)
 SINK = supa_sink.from_env()      # آمار/رویدادها به Supabase (بدون env غیرفعال)؛ هرگز ارسال را مختل نمی‌کند
 BRAIN = admin_brain.from_env()    # ادمین هوشمند: حافظه‌ی چندروزه (ADMIN_BRAIN=off|shadow|on؛ پیش‌فرض off)
 DUPMGR = dup_manager.from_env() # [dup_manager]
@@ -537,10 +531,8 @@ def _council_ops(olds):
         return []
     try:
         lo, hi = SEM["cal"].thresholds()[:2]
-        now = time.time()
         return council.gather(rules=SEM.get("rules"), sem_c=(SEM["c"] if olds and list(olds) == list(SEM.get("olds") or []) else None), thr=(lo, hi),
-                              story_n=STORY_META.get("n", 0), sent_hour=sum(1 for t in SENT_TS if now - t < 3600),
-                              max_hour=settings.MAX_PER_HOUR, min_imp=settings.MIN_IMPORTANCE,
+                              story_n=STORY_META.get("n", 0), min_imp=settings.MIN_IMPORTANCE,
                               memory=(MEM_CTX.get("sig") if settings.MEMORY_MODE == "on" else None))
     except Exception:                                   # noqa: BLE001  شورا هرگز مسیر اصلی را مختل نمی‌کند
         return []
@@ -759,244 +751,6 @@ def sem_info():
             "calibration": {k: v for k, v in sorted(SEM["cal"].b.items())}}
 
 
-# DEFER_Q is now persisted in state.data["defer_q"] for survival across restarts
-# In-memory reference for convenience (initialized empty, replaced with state data in run())
-DEFER_Q = []
-
-
-def _serialize_deferred_item(item, msg):
-    """Serialize a deferred queue item for storage (msg object not serializable)."""
-    return {
-        "imp": item["imp"],
-        "t": item["t"],
-        "key": item["key"],
-        "msg_id": msg.id,
-        "msg_date": msg.date.timestamp() if getattr(msg, "date", None) else None,
-        "raw": item["raw"],
-        "text": item["text"],
-        "sig": item["sig"],
-        "text_only": item["text_only"],
-    }
-
-
-def _deserialize_deferred_item(item, client, tmpdir):
-    """Deserialize a deferred queue item by fetching the message from Telegram."""
-    # We'll fetch the message lazily when sending
-    return {
-        "imp": item["imp"],
-        "t": item["t"],
-        "key": item["key"],
-        "msg_id": item["msg_id"],
-        "msg_date": item.get("msg_date"),
-        "raw": item["raw"],
-        "text": item["text"],
-        "sig": item["sig"],
-        "text_only": item["text_only"],
-        "tmpdir": tmpdir,
-        "_client": client,  # Reference to fetch message
-    }
-
-
-def defer_enqueue(key, msg, raw, text, sig, text_only, tmpdir, imp, now=None):
-    """پیام مهمِ رد‌شده به‌خاطر سقف را نگه می‌دارد. True = در صف ماند (حذف نشد)."""
-    if settings.DEFER_MODE != "on" or settings.MAX_PER_HOUR <= 0 or imp is None or imp < settings.DEFER_MIN_IMP:
-        return False
-    item = {"imp": imp, "t": now or time.time(), "key": key, "msg": msg, "raw": raw, "text": text, "sig": sig or signature(text),
-            "text_only": text_only, "tmpdir": tmpdir}
-    DEFER_Q.append(item)
-    if len(DEFER_Q) > settings.DEFER_MAX_QUEUE:
-        DEFER_Q.sort(key=lambda it: (it["imp"], it["t"]))
-        victim = DEFER_Q.pop(0)
-        if victim is not item:
-            defer_reject(victim, "defer_dropped")
-            return True
-        return False
-    return True
-
-
-def defer_reject(item, stat):
-    STATS[stat] += 1
-    msg_id = item.get("msg_id") or getattr(item.get("msg"), "id", 0)
-    SINK.event(item["key"][:12], msg_id, "rejected", "rate_cap", item["imp"])
-
-
-async def send_deferred(bale, state, it, client):
-    """ارسال پیامِ صف‌مانده با همان مسیر امن معمول؛ قبلش دوباره تکراری‌بودن (نسبت به خبرهایی که در این فاصله رفته‌اند) سنجیده می‌شود."""
-    key = it["key"]
-    text = it["text"]
-    msg_id = it["msg_id"]
-    # Fetch message from Telegram (may have been deleted)
-    try:
-        msg = await client.get_messages(int(key.split(":")[0]) if ":" in key else None, ids=msg_id)
-        if not msg:
-            # Message no longer available
-            STATS["defer_failed"] += 1
-            SINK.event(key[:12], msg_id, "failed", "message_not_found")
-            return
-    except Exception:
-        # Can't fetch message
-        STATS["defer_failed"] += 1
-        SINK.event(key[:12], msg_id, "failed", "fetch_failed")
-        return
-
-    reason, sig = classify(it["raw"], text, state)
-    sig = sig or it["sig"]
-    GATE_IMP["v"] = it["imp"]
-    STORY_META.update(n=0, fu="", of=0, topic="", sum="", title="", parent="")
-    memory_reset()
-    if reason is None:
-        reason, _ = await apply_semantic(None, sig, text, state)
-    if reason:
-        STATS["defer_dup"] += 1
-        SINK.event(key[:12], msg.id, "rejected", reason, it["imp"])
-        brain_remember(key, msg, text, sig, "rejected", reason)
-        return
-    try:
-        await forward_once(bale, msg, text, it["tmpdir"], it["text_only"], ledger_key(msg, text, it["text_only"]), f"dq:{msg_id}")
-    except outbox.Skip as exc:
-        STATS[skip_kind(exc)] += 1
-        return
-    except Exception as exc:                    # noqa: BLE001  (شکست در ارسال صف: دیگر تلاش نمی‌شود؛ خبر در حال کهنه‌شدن است)
-        STATS["defer_failed"] += 1
-        SINK.event(key[:12], msg.id, "failed", _http_code(exc) or type(exc).__name__)
-        return
-    STATS["defer_sent"] += 1
-    record_sent(state, key, key[:6], msg, text, sig)
-
-
-async def drain_deferred(bale, state, client, tmpdir):
-    """هر دور: منقضی‌ها حذف؛ تا وقتی ظرفیت ساعتی هست، مهم‌ترین پیامِ صف (هم‌اهمیت: تازه‌ترین) ارسال می‌شود."""
-    if not DEFER_Q:
-        return
-    now = time.time()
-    # Remove expired items
-    for it in [i for i in DEFER_Q if now - i["t"] > settings.DEFER_MAX_MIN * 60]:
-        DEFER_Q.remove(it)
-        defer_reject(it, "defer_expired")
-    if time.monotonic() < OUTAGE["until"] or state.data.get("paused"):
-        return
-    # Process the queue - handle both in-memory (msg object) and serialized (msg_id) formats
-    while DEFER_Q:
-        best = max(DEFER_Q, key=lambda i: (i["imp"], i["t"]))
-        if rate_limit_reason(best["imp"], time.time()):
-            return                              # هنوز ظرفیت نیست
-        DEFER_Q.remove(best)
-        if "msg" in best:
-            # In-memory format with msg object - use directly
-            msg = best["msg"]
-            key = best["key"]
-            text = best["text"]
-            reason, sig = classify(best["raw"], text, state)
-            sig = sig or best["sig"]
-            GATE_IMP["v"] = best["imp"]
-            STORY_META.update(n=0, fu="", of=0, topic="", sum="", title="", parent="")
-            memory_reset()
-            if reason is None:
-                reason, _ = await apply_semantic(None, sig, text, state)
-            if reason:
-                STATS["defer_dup"] += 1
-                SINK.event(key[:12], msg.id, "rejected", reason, best["imp"])
-                brain_remember(key, msg, text, sig, "rejected", reason)
-                continue
-            try:
-                await forward_once(bale, msg, text, best["tmpdir"], best["text_only"], ledger_key(msg, text, best["text_only"]), f"dq:{msg.id}")
-            except outbox.Skip as exc:
-                STATS[skip_kind(exc)] += 1
-                continue
-            except Exception as exc:                    # noqa: BLE001
-                STATS["defer_failed"] += 1
-                SINK.event(key[:12], msg.id, "failed", _http_code(exc) or type(exc).__name__)
-                continue
-            STATS["defer_sent"] += 1
-            record_sent(state, key, key[:6], msg, text, sig)
-        else:
-            # Serialized format with msg_id - fetch from Telegram
-            await send_deferred(bale, state, best, client)
-    # Persist queue to state (serialize any remaining in-memory items)
-    to_persist = []
-    for it in DEFER_Q:
-        if "msg" in it:
-            to_persist.append(_serialize_deferred_item(it, it["msg"]))
-        else:
-            to_persist.append(it)
-    state.data["defer_q"] = to_persist
-    state.dirty = True
-
-
-def norm_gate(key, msg, now=None):
-    """نرمال‌ساز حجم (volume.py). فقط برای پیامی صدا زده می‌شود که همه‌ی مراحل دیگر «ارسال» گفته‌اند.
-    خروجی: None | 'norm_rate' | 'norm_burst'. حالت shadow فقط می‌شمارد. هر خطا ⇒ None (fail-open؛ ارسال هرگز متوقف نمی‌شود)."""
-    if settings.NORM_MODE == "off":
-        return None
-    now = now or time.time()
-    try:
-        nov, top = None, SEM.get("top")
-        if top:
-            lo, hi = SEM["cal"].thresholds()[:2]
-            if hi > lo:
-                nov = max(0.0, min(1.0, (hi - top[0]) / (hi - lo)))     # ۱ = تازه (≤ آستانه‌ی پایین)، ۰ = نزدیک به تکراری (≥ آستانه‌ی بالا)
-        imp, fu, src = GATE_IMP["v"], STORY_META.get("fu", ""), key[:6]
-        s = NORM.score(imp, nov, STORY_META.get("n", 0), fu, src, f"{key}:{getattr(msg, 'id', 0)}", now)
-        reason, info = NORM.decide(imp, s, src, now, SENT_TS, fu)
-    except Exception:                                   # noqa: BLE001
-        return None
-    NORM_LAST["s"], NORM_LAST["info"] = s, info
-    if reason and settings.NORM_MODE == "shadow":
-        STATS["norm_shadow_" + reason[5:]] += 1         # norm_shadow_rate / norm_shadow_burst: اگر روشن بود رد می‌شد
-        return None
-    return reason
-
-
-def norm_hold(text):
-    """پیامِ ردشده‌ی نرمال‌ساز حذف نمی‌شود: خلاصه‌ی یک‌جمله‌ای (بدون منبع) به مرور فشرده می‌رود."""
-    if not settings.NORM_HOLD:
-        return
-    HELD_STORE.add({"sum": STORY_META.get("sum") or "", "imp": GATE_IMP["v"], "topic": STORY_META.get("topic", ""), "score": NORM_LAST.get("s")}, text)
-    STATS["norm_held"] += 1
-
-
-async def held_tick(bale, state):
-    """مرور فشرده‌ی نگه‌داشته‌شده‌ها: هر NORM_HOLD_EVERY_H ساعت (و ≥ NORM_HOLD_MIN مورد) یک پیام؛ اگر خبر فوری در صف باشد
-    حداقل NORM_HOLD_URGENT_MIN دقیقه پس از مرور قبلی. خبرهای فوری هرگز با سقفِ تعداد بریده نمی‌شوند."""
-    if settings.NORM_MODE != "on" or not settings.NORM_HOLD or not HELD_STORE.items:
-        return
-    if time.monotonic() < OUTAGE["until"] or state.data.get("paused"):
-        return
-    now = time.time()
-    fresh = [i for i in HELD_STORE.items if now - i["t"] <= 6 * 3600]
-    urgent = [i for i in fresh if i.get("imp") == 5]
-    gap = now - state.data["alerts"].get("held_last", 0)
-    due = (urgent and gap >= settings.NORM_HOLD_URGENT_MIN * 60) or (len(fresh) >= settings.NORM_HOLD_MIN and gap >= settings.NORM_HOLD_EVERY_H * 3600)
-    if not due:
-        return
-    items = HELD_STORE.pick(now, 6, max(settings.NORM_HOLD_TOP, len(urgent)))[:25]
-    if not items:
-        return
-    text = digest.build(items, 6, settings.SIGNATURE, title="🗂 خبرهای دیگرِ این ساعت‌ها")
-    try:
-        await asyncio.to_thread(bale.send_text, settings.BALE_DESTINATION, text)
-    except Exception as exc:                                     # noqa: BLE001
-        if getattr(exc, "delivered", False) is False:
-            log.warning("Held digest send failed (%s); will retry", type(exc).__name__)
-            return
-        log.warning("Held digest delivery unconfirmed; not re-sending")
-    state.mark_alert("held_last", now)
-    state.save()
-    HELD_STORE.clear_before(now + 1)
-    SENT_TS.append(now)
-    STATS["norm_held_sent"] += 1
-
-
-def rate_limit_reason(imp, now):
-    """سقف نرم ساعتی برای حفاظت از بله (۴۲۹) و کم‌کردن حجم: بالاتر از سقف فقط اهمیت ۵ (یا نامشخص نه)؛ دو برابر سقف هیچ."""
-    cap = settings.MAX_PER_HOUR
-    if not cap:
-        return None
-    recent = sum(1 for t in SENT_TS if now - t < 3600)
-    if recent >= 2 * cap or (recent >= cap and imp != 5):
-        return "rate_cap"
-    return None
-
 
 async def apply_gate(text, state):
     """دروازه‌ی نهایی: فقط می‌تواند پیامِ آماده‌ی ارسال را «رد» کند؛ هرگز چیزی را که قانون‌ها رد کرده‌اند آزاد نمی‌کند."""
@@ -1204,8 +958,6 @@ def restore_metrics(state):
         BENCH_PAIR[k] = list(v)
     LAT_E2E.extend(m.get("e2e") or [])
     STATS_BASE.update({k: v for k, v in (m.get("stats") or {}).items() if isinstance(v, int)})
-    SENT_TS.extend(m.get("sent_ts") or [])
-    NORM.load(m.get("norm"))
     SINCE["t"] = m.get("since") or time.time()
     SEM["cal"] = semantic.Calibrator(m.get("sem_cal"))
     CAL_STORE["legacy"], CAL_STORE["all"] = m.get("sem_cal"), {k: v for k, v in (m.get("sem_cal_by_model") or {}).items() if isinstance(v, dict)}
@@ -1223,7 +975,7 @@ def snapshot_metrics(state):
         if isinstance(v, int):
             tot[k] = tot.get(k, 0) + v
     state.data["metrics"] = {
-        "since": SINCE["t"] or time.time(), "sem_cal": SEM["cal"].b, "sem_cal_by_model": cal_snapshot(), "sent_ts": [round(t) for t in list(SENT_TS)[-200:]], "norm": NORM.dump(), "bench": BENCH, "pair": BENCH_PAIR, "e2e": list(LAT_E2E)[-300:], "stats": tot,
+        "since": SINCE["t"] or time.time(), "sem_cal": SEM["cal"].b, "sem_cal_by_model": cal_snapshot(), "bench": BENCH, "pair": BENCH_PAIR, "e2e": list(LAT_E2E)[-300:], "stats": tot,
         "prov": {p.name: {"calls": p.calls, "ok": p.okc, "err": p.errc, "lat": [round(x) for x in list(p.lat)[-100:]]}
                  for p in ((AIC.providers + AIC.failed) if AIC else [])},
     }
@@ -1324,26 +1076,6 @@ def project_snapshot(state, n_sources, n_failed, tg_lane):
             "ai_providers": ([{"name": p.name, "ok": True} for p in AIC.providers] + [{"name": p.name, "ok": False} for p in AIC.failed]) if AIC else []}
 
 
-def record_sent(state, key, tag, msg, text, sig):
-    """حسابداریِ ارسال موفق برای مسیر صف اولویت (send_deferred).
-    process_source همین کارها را «درون‌خطی» انجام می‌دهد، چون نصاب dup_manager به خطوط آن لنگر می‌اندازد؛ هم‌ارزیِ این دو مسیر را
-    tests/test_defer.py می‌سنجد (ناهم‌خوانی = تست قرمز)."""
-    state.add_seen(sig, time.time())
-    RECENT.append({"w": set(sig["w"]), "n": set(sig["n"]), "p": set(sig.get("p", [])), "text": text[:700], "t": time.time()})
-    del RECENT[:-40]
-    STATS["sent"] = STATS["sent"] + 1   # عمداً «+= 1» نیست: لنگر نصاب dup_manager همان خط را در process_source باید «دقیقاً یک‌بار» پیدا کند
-    SINK.event(key[:12], msg.id, "sent", None, GATE_IMP["v"])
-    brain_remember(key, msg, text, sig, "sent", None)
-    SENT_TS.append(time.time())
-    if SEM["vec"] is not None:
-        SEM["mem"].add(SEM["vec"], text, sig)
-    if OUTAGE["since"]:
-        log.info("Bale is back after %d s", int(time.time() - OUTAGE["since"]))
-    OUTAGE.update({"until": 0.0, "step": 0, "since": 0.0})
-    if getattr(msg, "date", None):
-        LAT_E2E.append((datetime.now(timezone.utc) - msg.date).total_seconds() * 1000)
-    log.info("Forwarded source=%s", tag)
-
 
 async def process_source(client, bale, state, entity, tmpdir, scrub=()):
     if state.data.get("paused"):       # توقف ارسال از پنل تلگرام؛ checkpoint جلو نمی‌رود (پس از ادامه، پیام‌های مجاز ارسال می‌شوند)
@@ -1419,24 +1151,15 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
                 reason = "story_unchecked"
             else:
                 STATS["story_unchecked_shadow"] += 1
-        if reason is None:
-            reason = norm_gate(key, msg) or rate_limit_reason(GATE_IMP["v"], time.time())   # نرمال‌ساز حجم، بعد سقف سخت قدیمی (پشتیبان)
-            _dm.step("ratecap", reason) # [dup_manager]
         if audit_wanted(reason):
             t = asyncio.create_task(audit_task(text, reason, state)); _BG.add(t); t.add_done_callback(_BG.discard)
         bench_label = True if reason in ("dropword", "ad") else (False if reason is None else None)
         if bench_label is not None and bench_wanted():
             t = asyncio.create_task(bench_task(text, bench_label, state)); _BG.add(t); t.add_done_callback(_BG.discard)
         if reason:
-            # rate_cap = دفعاتِ رسیدن به سقف (چه صف‌مانده چه حذف‌شده). خط بعد بدون توضیحِ انتهایی بماند: لنگر نصاب dup_manager تطبیق کامل خط است
             STATS[reason] += 1
             _dm.finish(state, reason) # [dup_manager]
-            if reason in ("norm_rate", "norm_burst"):
-                norm_hold(text)                 # حذف نمی‌شود؛ در مرور فشرده می‌آید
-            if reason == "rate_cap" and defer_enqueue(key, msg, raw, text, sig, text_only, tmpdir, GATE_IMP["v"]):
-                STATS["deferred"] += 1          # حذف نشد: در صف اولویت می‌ماند (DEFER_MODE=on)؛ رویداد نهایی بعداً ثبت می‌شود
-            else:
-                SINK.event(key[:12], msg.id, "rejected", reason, GATE_IMP["v"] if reason == "rate_cap" else None)
+            SINK.event(key[:12], msg.id, "rejected", reason)
             brain_remember(key, msg, text, sig, "rejected", reason)
         else:
             try:
@@ -1448,7 +1171,6 @@ async def process_source(client, bale, state, entity, tmpdir, scrub=()):
                 _dm.finish(state, None) # [dup_manager]
                 SINK.event(key[:12], msg.id, "sent", None, GATE_IMP["v"])
                 brain_remember(key, msg, text, sig, "sent", None)
-                SENT_TS.append(time.time())
                 if SEM["vec"] is not None:
                     SEM["mem"].add(SEM["vec"], text, sig)
                 if OUTAGE["since"]:
@@ -1651,7 +1373,6 @@ async def dm_restore_tick(client, bale, state, entities, tmpdir, scrub): # [dup_
             raise LookupError("empty after cleaning") # [dup_manager]
         await forward(bale, m, text, tmpdir, text_only)   # استثنا = ارسال نشده/نامعلوم؛ فقط بازگشت عادی یعنی موفق # [dup_manager]
         state.add_seen(signature(text), time.time()) # [dup_manager]
-        SENT_TS.append(time.time()) # [dup_manager]
 # [dup_manager]
     try: # [dup_manager]
         n = await DUPMGR.process_restores(state, fetch, send) # [dup_manager]
@@ -1707,12 +1428,6 @@ async def run():
             log.error("Telegram session is not authorized. Regenerate TG_SESSION.")
             await alert(bale, state, "session", "the Telegram session is invalid. Regenerate TG_SESSION (python generate_session.py) and update the secret.")
             return 3
-        # Initialize deferred queue from persisted state
-        global DEFER_Q
-        persisted = state.data.get("defer_q", [])
-        if persisted:
-            DEFER_Q.extend(persisted)
-            log.info("Restored %d deferred message(s) from state", len(persisted))
         entities, failed = await resolve_sources(client, state)
         if not entities:
             log.error("No source could be resolved.")
@@ -1797,14 +1512,9 @@ async def run():
                     await asyncio.sleep(exc.seconds + 1)
                 except Exception as exc:
                     log.error("Source %s failed: %s", key_for(entity)[:6], type(exc).__name__)
-            try:
-                await drain_deferred(bale, state, client, tmpdir)
-            except Exception as exc:            # noqa: BLE001
-                log.error("Deferred drain failed: %s", type(exc).__name__)
             state.save()
             try:
                 await digest_tick(bale, state)
-                await held_tick(bale, state)
             except Exception as exc:            # noqa: BLE001  (دایجست هرگز نباید حلقه‌ی اصلی را بشکند)
                 log.error("Digest tick failed: %s", type(exc).__name__)
             await dm_restore_tick(client, bale, state, entities, tmpdir, scrub) # [dup_manager]

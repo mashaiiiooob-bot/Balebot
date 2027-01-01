@@ -56,7 +56,7 @@ assert poll.veto_confirmed("ai_ad", None) is True and poll.veto_confirmed("dupli
 
 # ---------------------------------------------------------------- apply_analyst: on / shadow / off و نظر دوم
 SAVED = (poll.AIC, dict(poll.ANALYST), dict(poll.SEM), dict(poll.STATS), dict(poll.GATE_IMP), dict(poll.STORY_META), poll.BRAIN, poll.apply_semantic,
-         settings.STORY_MODE, settings.STORY_UNCHECKED_MIN, poll.RECENT[:], list(poll.SENT_TS), settings.MAX_PER_HOUR)
+         settings.STORY_MODE, settings.STORY_UNCHECKED_MIN, poll.RECENT[:])
 class FakeAIC:
     mode = "on"; gate = "on"
     def __init__(s, first, second="none"): s.first, s.second, s.calls = first, second, []
@@ -120,8 +120,8 @@ class FakeBale:
     def __init__(s): s.sent = []
     def send_text(s, c, t): s.sent.append(t)
 def pipeline(mode, n_for, imp=None, mn=2, text="فوری: حادثه در اهواز ۳ مصدوم"):
-    settings.STORY_MODE, settings.STORY_UNCHECKED_MIN, settings.MAX_PER_HOUR = mode, mn, 0
-    poll.ANALYST["on"] = False; poll.AIC = None; poll.SENT_TS.clear()
+    settings.STORY_MODE, settings.STORY_UNCHECKED_MIN = mode, mn
+    poll.ANALYST["on"] = False; poll.AIC = None
     for k in ("story_unchecked", "story_unchecked_shadow", "sent"): poll.STATS[k] = 0
     async def fake_sem(reason, sig, t, state):
         poll.STORY_META["n"] = n_for(t); return reason, False
@@ -141,7 +141,7 @@ b, on_n, sh_n = pipeline("on", lambda t: 3, imp=4); assert len(b.sent) == 1 and 
 b, on_n, sh_n = pipeline("shadow", lambda t: 3);  assert len(b.sent) == 1 and on_n == 0 and sh_n == 1                    # shadow: ارسال می‌شود، فقط می‌شمارد
 b, on_n, sh_n = pipeline("off", lambda t: 3);     assert len(b.sent) == 1 and on_n == 0 and sh_n == 0                    # off: رفتار قبلی
 # نشت‌نکردن بین پیام‌ها: پیام ۲ «ماجرای شلوغ» است ولی پیام ۳ (بدون ماجرا) نباید آن را به ارث ببرد
-settings.STORY_MODE, settings.STORY_UNCHECKED_MIN, settings.MAX_PER_HOUR = "on", 2, 0
+settings.STORY_MODE, settings.STORY_UNCHECKED_MIN = "on", 2
 async def sem_by_text(reason, sig, t, state):
     if "شلوغ" in t: poll.STORY_META["n"] = 5
     return reason, False
@@ -173,7 +173,7 @@ assert "story_followup" in admin_brain._LABELS and "story_unchecked" in admin_br
 assert "ادامه‌ی بی‌اطلاعاتِ همان ماجرا" in admin_brain.render_digest({"hours": 24, "cur": {"sent": 5, "story_followup": 9}, "prev": {}, "cap": {}, "peak": [], "mem": {}})
 
 # ---------------------------------------------------------------- بازگردانی وضعیت سراسری (آلوده‌نشدن تست‌های دیگر)
-(poll.AIC, an_, sem_, st_, gi_, sm_, poll.BRAIN, poll.apply_semantic, settings.STORY_MODE, settings.STORY_UNCHECKED_MIN, rc_, ts_, settings.MAX_PER_HOUR) = SAVED
+(poll.AIC, an_, sem_, st_, gi_, sm_, poll.BRAIN, poll.apply_semantic, settings.STORY_MODE, settings.STORY_UNCHECKED_MIN, rc_) = SAVED
 for d, v in ((poll.ANALYST, an_), (poll.SEM, sem_), (poll.STATS, st_), (poll.GATE_IMP, gi_), (poll.STORY_META, sm_)): d.clear(); d.update(v)
-poll.RECENT[:] = rc_; poll.SENT_TS.clear(); poll.SENT_TS.extend(ts_)
+poll.RECENT[:] = rc_
 print("story tests ok")

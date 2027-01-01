@@ -7,7 +7,6 @@ os.environ["CHANNEL_COMMENT_MODE"] = "thread"          # این تست‌ها ک
 import ai, channel_comments as cc, groups
 from state import State
 
-cc.GAP = 0
 NOW = [time.time()]
 REPLY = ["نظر من درباره‌ی این خبر این است که باید منتظر منابع رسمی ماند."]
 prompts, posts, ops = [], [], []
@@ -104,20 +103,10 @@ async def main():
     assert count() == k + 1 and store.m[-1]["sender"] == "ربات" and store.m[-1]["body"].startswith("🤖 نظر ربات:") and "context" in ops
     k = count(); await feed("چنل غریبه در گروه فعال‌شده" + TAIL, chat=ENAB, channel=OTHER); assert count() == k
 
-    # ---- سقف ساعتی مشترک (۳۰۰) و فاصله‌ی ارسال
-    g.hits[GRP].clear(); g.hits[GRP].extend([NOW[0]] * 300); k = count()
-    await feed("بیشتر از سقف ساعتی هر گروه" + TAIL); assert count() == k
-    g.hits[GRP].clear()
-    sleeps = []
-    real_sleep = asyncio.sleep
-    async def fake_sleep(t, *a, **kw): sleeps.append(t)
-    asyncio.sleep = fake_sleep; cc.GAP = 5; g.cc.next_at = 0
-    try:
-        NOW[0] += 20; k = count()
-        await asyncio.gather(feed("خبر اول از دو خبر پشت‌سرهم" + TAIL), feed("خبر دوم از دو خبر پشت‌سرهم" + TAIL))
-    finally:
-        asyncio.sleep = real_sleep; cc.GAP = 0
-    assert count() == k + 2 and sleeps and 4 <= sleeps[-1] <= 5, sleeps                 # کامنت دوم ~۵ ثانیه صبر می‌کند
+    # ---- بدون سقف ساعتی و بدون فاصله‌ی اجباری: دو کامنت پشت‌سرهم هر دو می‌روند
+    k = count(); NOW[0] += 20
+    await asyncio.gather(feed("خبر اول از دو خبر پشت‌سرهم" + TAIL), feed("خبر دوم از دو خبر پشت‌سرهم" + TAIL))
+    assert count() == k + 2
 
     # ---- /comments: فقط ادمین، با وضعیت و علت‌یابی
     async def cmd(text, uid):
